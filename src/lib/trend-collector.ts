@@ -60,6 +60,13 @@ const STOPWORDS = new Set([
   'where', 'which', 'who', 'why', 'will', 'with', 'would', 'www', 'you', 'your',
 ]);
 
+const GENERIC_TOOL_DESCRIPTORS = new Set([
+  'offline', 'browser', 'client', 'local', 'privacy', 'converter', 'converters',
+  'viewer', 'viewers', 'formatter', 'formatters', 'calculator', 'calculators',
+  'tool', 'tools', 'app', 'apps', 'generator', 'generators', 'parser', 'parsers',
+  'helper', 'helpers', 'utility', 'utilities',
+]);
+
 const PAIN_SIGNAL_KEYWORDS = new Set([
   'offline', 'calculator', 'converter', 'formatter', 'visualizer', 'debug',
   'debugger', 'workflow', 'csv', 'json', 'jsonl', 'yaml', 'cron', 'parser',
@@ -86,7 +93,7 @@ const BANNED_RULES: Array<{ reason: string; patterns: RegExp[] }> = [
     reason: 'medical-advice-ban',
     patterns: [
       /\bmedical\s+(advice|diagnosis|diagnose|symptom|prescription|treatment|triage|chart)\b/i,
-      /\bdiagnos(e|is|ing)\b/i,
+      /^(?=[\s\S]*\bdiagnos(?:e|es|ed|is|ing|tics?)\b)(?=[\s\S]*\b(?:medical|clinical|symptoms?|patients?|illness(?:es)?|diseases?)\b)/i,
       /\bsymptom\s*(checker|tracker|analyzer)\b/i,
       /\bdrug\s+interaction\b/i,
       /\b(prescription|dosage)\b/i,
@@ -199,15 +206,25 @@ function normalizeUrlForDedup(rawUrl: string): string {
 }
 
 /**
- * Extracts normalized lowercase alphanumeric keywords while excluding English stopwords.
+ * Extracts normalized lowercase alphanumeric keywords while excluding English stopwords
+ * and optional caller-supplied noise terms.
  */
-export function extractKeywords(text: string, maxKeywords = MAX_KEYWORDS): string[] {
+export function extractKeywords(
+  text: string,
+  maxKeywords = MAX_KEYWORDS,
+  extraStopwords?: ReadonlySet<string>,
+): string[] {
   const tokens = text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
   const seen = new Set<string>();
   const result: string[] = [];
 
   for (const token of tokens) {
-    if (token.length < 2 || /^\d+$/.test(token) || STOPWORDS.has(token)) {
+    if (
+      token.length < 2 ||
+      /^\d+$/.test(token) ||
+      STOPWORDS.has(token) ||
+      extraStopwords?.has(token)
+    ) {
       continue;
     }
     if (!seen.has(token)) {
@@ -223,13 +240,13 @@ export function extractKeywords(text: string, maxKeywords = MAX_KEYWORDS): strin
 }
 
 function buildKeywords(title: string, extraTexts: string[] = []): string[] {
-  const titleKeywords = extractKeywords(title, MAX_KEYWORDS);
+  const titleKeywords = extractKeywords(title, MAX_KEYWORDS, GENERIC_TOOL_DESCRIPTORS);
   if (titleKeywords.length >= MAX_KEYWORDS || extraTexts.length === 0) {
     return titleKeywords;
   }
   const combined = [...titleKeywords];
   const seen = new Set(combined);
-  for (const token of extractKeywords(extraTexts.join(' '), MAX_KEYWORDS * 2)) {
+  for (const token of extractKeywords(extraTexts.join(' '), MAX_KEYWORDS * 2, GENERIC_TOOL_DESCRIPTORS)) {
     if (!seen.has(token)) {
       seen.add(token);
       combined.push(token);
@@ -432,15 +449,23 @@ export function filterBannedTopics(candidates: TrendCandidate[]): {
   return { kept, excluded };
 }
 
+function normalizeSlugForDedup(text: string): string {
+  return text
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
 function normalizeKeywordSet(keywords: string[], fallbackText: string): Set<string> {
   const normalized = new Set<string>();
   for (const keyword of keywords) {
-    for (const token of extractKeywords(keyword, MAX_KEYWORDS)) {
+    for (const token of extractKeywords(keyword, MAX_KEYWORDS, GENERIC_TOOL_DESCRIPTORS)) {
       normalized.add(token);
     }
   }
   if (normalized.size === 0) {
-    for (const token of extractKeywords(fallbackText, MAX_KEYWORDS)) {
+    for (const token of extractKeywords(fallbackText, MAX_KEYWORDS, GENERIC_TOOL_DESCRIPTORS)) {
       normalized.add(token);
     }
   }
@@ -448,7 +473,7 @@ function normalizeKeywordSet(keywords: string[], fallbackText: string): Set<stri
 }
 
 function hasHighKeywordOverlap(setA: Set<string>, setB: Set<string>): boolean {
-  if (setA.size === 0 || setB.size === 0) {
+  if (setA.size < 2 || setB.size < 2) {
     return false;
   }
 
@@ -458,7 +483,7 @@ function hasHighKeywordOverlap(setA: Set<string>, setB: Set<string>): boolean {
       intersection += 1;
     }
   }
-  if (intersection === 0) {
+  if (intersection < 2) {
     return false;
   }
 
@@ -469,7 +494,7 @@ function hasHighKeywordOverlap(setA: Set<string>, setB: Set<string>): boolean {
   }
 
   const overlap = intersection / Math.min(setA.size, setB.size);
-  return intersection >= 2 && overlap >= 0.5;
+  return overlap >= 0.5;
 }
 
 /**
@@ -481,16 +506,24 @@ export function deduplicateCandidates(
   rejectedTopics: RejectedTopic[],
 ): TrendCandidate[] {
   const seenUrls = new Set<string>();
-  const referenceTopics: Array<{ keywords: Set<string>; normalizedTitle: string }> = [];
+  const referenceTopics: Array<{
+    keywords: Set<string>;
+    normalizedTitle: string;
+    normalizedSlugs: Set<string>;
+  }> = [];
 
   for (const tool of existingTools) {
     const url = normalizeUrlForDedup(tool.source_url);
     if (url) {
       seenUrls.add(url);
     }
+    const slugs = [normalizeSlugForDedup(tool.slug), normalizeSlugForDedup(tool.title)].filter(
+      Boolean,
+    );
     referenceTopics.push({
       keywords: normalizeKeywordSet(tool.keywords, tool.title),
       normalizedTitle: tool.title.trim().toLowerCase(),
+      normalizedSlugs: new Set(slugs),
     });
   }
 
@@ -499,9 +532,11 @@ export function deduplicateCandidates(
     if (url) {
       seenUrls.add(url);
     }
+    const slugs = [normalizeSlugForDedup(rejected.topic)].filter(Boolean);
     referenceTopics.push({
       keywords: normalizeKeywordSet(rejected.keywords, rejected.topic),
       normalizedTitle: rejected.topic.trim().toLowerCase(),
+      normalizedSlugs: new Set(slugs),
     });
   }
 
@@ -514,9 +549,11 @@ export function deduplicateCandidates(
 
     const candKeywords = normalizeKeywordSet(candidate.keywords, candidate.title);
     const candTitle = candidate.title.trim().toLowerCase();
+    const candSlug = normalizeSlugForDedup(candidate.title);
     const isDuplicate = referenceTopics.some(
       (ref) =>
         (candTitle.length > 0 && ref.normalizedTitle === candTitle) ||
+        (candSlug.length > 0 && ref.normalizedSlugs.has(candSlug)) ||
         hasHighKeywordOverlap(candKeywords, ref.keywords),
     );
     if (isDuplicate) {
@@ -527,7 +564,11 @@ export function deduplicateCandidates(
     if (normUrl) {
       seenUrls.add(normUrl);
     }
-    referenceTopics.push({ keywords: candKeywords, normalizedTitle: candTitle });
+    referenceTopics.push({
+      keywords: candKeywords,
+      normalizedTitle: candTitle,
+      normalizedSlugs: new Set(candSlug ? [candSlug] : []),
+    });
   }
 
   return kept;
@@ -538,9 +579,11 @@ function computeRankScore(candidate: TrendCandidate): number {
     Math.log10(1 + Math.max(0, candidate.score)) * 12 +
     Math.log10(1 + Math.max(0, candidate.comments)) * 8;
 
+  const textTokens =
+    `${candidate.title} ${candidate.snippet}`.toLowerCase().match(/[a-z0-9]+/g) ?? [];
   const tokens = new Set([
     ...candidate.keywords.map((k) => k.toLowerCase()),
-    ...extractKeywords(candidate.title, MAX_KEYWORDS),
+    ...textTokens,
   ]);
   let keywordBonus = 0;
   for (const token of tokens) {

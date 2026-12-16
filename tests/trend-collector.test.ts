@@ -317,4 +317,181 @@ describe('trend-collector', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 20_000);
+
+  it('keeps software diagnostic tools while excluding medical diagnosis topics', () => {
+    const candidates = [
+      {
+        id: 'dev-diag-1',
+        source: 'hackernews' as const,
+        title: 'Ask HN: Offline tool to diagnose DNS / CORS / SQLite queries',
+        url: 'https://news.ycombinator.com/item?id=9001',
+        score: 85,
+        comments: 19,
+        keywords: ['diagnose', 'dns', 'cors', 'sqlite'],
+        snippet: 'Browser diagnostics for local developer debugging',
+      },
+      {
+        id: 'dev-diag-2',
+        source: 'reddit' as const,
+        title: 'Diagnosing Docker health check and SSL handshake errors',
+        url: 'https://www.reddit.com/r/webdev/comments/9002/diag/',
+        score: 60,
+        comments: 8,
+        keywords: ['diagnosing', 'docker', 'ssl'],
+        snippet: '',
+      },
+      {
+        id: 'med-diag-1',
+        source: 'reddit' as const,
+        title: 'Diagnose symptom checker app',
+        url: 'https://www.reddit.com/r/SideProject/comments/9003/symp/',
+        score: 40,
+        comments: 5,
+        keywords: ['diagnose', 'symptom'],
+        snippet: '',
+      },
+      {
+        id: 'med-diag-2',
+        source: 'reddit' as const,
+        title: 'Tool to diagnose illness and patient disease offline',
+        url: 'https://www.reddit.com/r/SideProject/comments/9004/illness/',
+        score: 45,
+        comments: 6,
+        keywords: ['diagnose', 'illness', 'patient', 'disease'],
+        snippet: 'Clinical diagnosis helper',
+      },
+    ];
+    const res = filterBannedTopics(candidates);
+    expect(res.kept.map((c) => c.id)).toEqual(['dev-diag-1', 'dev-diag-2']);
+    expect(res.excluded.map((e) => ({ id: e.candidate.id, reason: e.reason }))).toEqual([
+      { id: 'med-diag-1', reason: 'medical-advice-ban' },
+      { id: 'med-diag-2', reason: 'medical-advice-ban' },
+    ]);
+  });
+
+  it('ignores generic tool descriptors and 1-keyword coincidences while preserving true domain duplicates and exact slug/title matches', () => {
+    const candidates = [
+      {
+        id: 'regex-tool',
+        source: 'hackernews' as const,
+        title: 'Offline browser regex tester',
+        url: 'https://hn/regex-tester',
+        score: 80,
+        comments: 10,
+        keywords: ['offline', 'browser', 'regex', 'tester'],
+        snippet: '',
+      },
+      {
+        id: 'csv-tool',
+        source: 'reddit' as const,
+        title: 'Offline browser CSV cleaner',
+        url: 'https://reddit/csv-cleaner',
+        score: 75,
+        comments: 9,
+        keywords: ['offline', 'browser', 'csv', 'cleaner'],
+        snippet: '',
+      },
+      {
+        id: 'single-overlap-tool',
+        source: 'github' as const,
+        title: 'SQLite migration helper',
+        url: 'https://gh/sqlite-migrations',
+        score: 70,
+        comments: 7,
+        keywords: ['sqlite', 'migrations'],
+        snippet: '',
+      },
+      {
+        id: 'single-overlap-regex',
+        source: 'hackernews' as const,
+        title: 'Regex AST visualizer',
+        url: 'https://hn/regex-ast',
+        score: 65,
+        comments: 6,
+        keywords: ['regex', 'ast', 'visualizer'],
+        snippet: '',
+      },
+      {
+        id: 'true-cron-dup',
+        source: 'hackernews' as const,
+        title: 'Offline browser cron timezone schedule debugger',
+        url: 'https://hn/cron-dup',
+        score: 90,
+        comments: 12,
+        keywords: ['offline', 'browser', 'cron', 'timezone', 'schedule'],
+        snippet: '',
+      },
+      {
+        id: 'exact-slug-dup',
+        source: 'reddit' as const,
+        title: 'SQLite Playground',
+        url: 'https://reddit/sqlite-playground',
+        score: 50,
+        comments: 4,
+        keywords: ['sqlite'],
+        snippet: '',
+      },
+    ];
+
+    const deduped = deduplicateCandidates(
+      candidates,
+      [
+        {
+          slug: 'sqlite-playground',
+          title: 'Local SQLite Studio',
+          keywords: ['sqlite'],
+          source_url: 'https://hn/existing-sqlite',
+        } as any,
+        {
+          slug: 'cron-human-lab',
+          title: 'Cron & CRON_TZ Explainer',
+          keywords: ['cron', 'schedule', 'timezone'],
+          source_url: 'https://hn/existing-cron',
+        } as any,
+      ],
+      [
+        {
+          id: 'rej-regex',
+          topic: 'Old regex experiment',
+          source_url: 'https://hn/rej-regex',
+          reason: 'low-score',
+          rejected_at: '2026-12-15T00:00:00Z',
+          keywords: ['regex'],
+        },
+      ],
+    );
+
+    expect(deduped.map((c) => c.id)).toEqual([
+      'regex-tool',
+      'csv-tool',
+      'single-overlap-tool',
+      'single-overlap-regex',
+    ]);
+
+    const normalizedA = normalizeHnItem({
+      id: 701,
+      title: 'Offline browser converter for regex debugging',
+      score: 50,
+      descendants: 10,
+    });
+    const normalizedB = normalizeHnItem({
+      id: 702,
+      title: 'Offline browser converter for parquet inspection',
+      score: 50,
+      descendants: 10,
+    });
+    expect(normalizedA).not.toBeNull();
+    expect(normalizedB).not.toBeNull();
+    const dedupedNormalized = deduplicateCandidates([normalizedA!, normalizedB!], [], []);
+    expect(dedupedNormalized.map((c) => c.id)).toEqual(['hn-701', 'hn-702']);
+
+    const plainPeer = normalizeHnItem({
+      id: 703,
+      title: 'Notes on writing documentation',
+      score: 50,
+      descendants: 10,
+    });
+    expect(plainPeer).not.toBeNull();
+    expect(rankCandidates([plainPeer!, normalizedA!]).map((c) => c.id)).toEqual(['hn-701', 'hn-703']);
+  });
 });
