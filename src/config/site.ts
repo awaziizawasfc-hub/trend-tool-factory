@@ -24,9 +24,9 @@ export const SITE_CONFIG = {
   description:
     'A public workshop of fast, zero-backend browser utilities crafted from real engineering discussions. Private by design, open provenance.',
   siteUrl: 'https://trend-tool-factory.pages.dev',
-  githubRepoUrl: 'https://github.com/OWNER/trend-tool-factory',
-  sponsorUrl: 'https://github.com/sponsors/OWNER',
-  feedbackUrl: 'https://github.com/OWNER/trend-tool-factory/issues/new',
+  githubRepoUrl: 'https://github.com/awaziizawasfc-hub/trend-tool-factory',
+  sponsorUrl: 'https://github.com/sponsors/awaziizawasfc-hub',
+  feedbackUrl: 'https://github.com/awaziizawasfc-hub/trend-tool-factory/issues/new',
   cfWebAnalyticsToken: '',
   categories: TOOL_CATEGORIES,
   categoryLabels: CATEGORY_LABELS,

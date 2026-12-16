@@ -6,7 +6,7 @@ import { collectCandidates, rankCandidates } from '../src/lib/trend-collector';
 
 const DEFAULT_OUT_PATH = '.tmp/trend-candidates.json';
 const DEFAULT_TIMEOUT_MS = 10_000;
-const USER_AGENT = 'trend-tool-factory/0.1.0 (+https://github.com/OWNER/trend-tool-factory)';
+const USER_AGENT = 'trend-tool-factory/0.1.0 (+https://github.com/awaziizawasfc-hub/trend-tool-factory)';
 
 export function parseArgs(argv) {
   const opts = {
