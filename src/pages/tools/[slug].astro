@@ -1,0 +1,77 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import ToolHost from '../../components/ToolHost';
+import ProvenanceDrawer from '../../components/ProvenanceDrawer';
+import { CATEGORY_LABELS } from '../../config/site';
+import { loadAllTools } from '../../lib/catalog';
+import type { ToolMeta } from '../../lib/schemas';
+
+export async function getStaticPaths() {
+  const tools = await loadAllTools();
+  return tools.map((tool) => ({
+    params: { slug: tool.slug },
+    props: { tool },
+  }));
+}
+
+interface Props {
+  tool: ToolMeta;
+}
+
+const { tool } = Astro.props;
+const categoryLabel = CATEGORY_LABELS[tool.category];
+const publishedDate = new Date(tool.created_at).toISOString().slice(0, 10);
+---
+
+<BaseLayout
+  title={tool.title}
+  description={tool.summary}
+  canonicalPath={`/tools/${tool.slug}`}
+>
+  <nav aria-label="Breadcrumb" class="mb-6 text-sm text-[var(--color-muted-foreground)]">
+    <ol class="flex flex-wrap items-center gap-2">
+      <li>
+        <a href="/" class="ui-transition hover:text-[var(--color-foreground)]">Directory</a>
+      </li>
+      <li aria-hidden="true">/</li>
+      <li>{categoryLabel}</li>
+      <li aria-hidden="true">/</li>
+      <li aria-current="page" class="font-mono-data text-[var(--color-foreground)]">
+        {tool.slug}
+      </li>
+    </ol>
+  </nav>
+
+  <header class="mb-6 space-y-3 border-b border-[var(--color-border-subtle)] pb-6">
+    <div class="flex flex-wrap items-center gap-2.5 text-sm">
+      <span class="rounded bg-[var(--color-muted)] px-2.5 py-0.5 font-medium text-[var(--color-foreground)]">
+        {categoryLabel}
+      </span>
+      <span class="font-mono-data text-xs text-[var(--color-accent)]">
+        Ideation {tool.ideation_score}/100
+      </span>
+      <time
+        datetime={tool.created_at}
+        class="font-mono-data text-xs text-[var(--color-muted-foreground)]"
+      >
+        Shipped {publishedDate}
+      </time>
+    </div>
+
+    <h1 class="text-2xl font-bold tracking-tight text-[var(--color-foreground)] sm:text-3xl">
+      {tool.title}
+    </h1>
+
+    <p class="max-w-3xl text-base leading-relaxed text-[var(--color-muted-foreground)]">
+      {tool.summary}
+    </p>
+  </header>
+
+  <div class="space-y-8">
+    <section aria-label={`${tool.title} workspace`}>
+      <ToolHost slug={tool.slug} title={tool.title} client:load />
+    </section>
+
+    <ProvenanceDrawer tool={tool} />
+  </div>
+</BaseLayout>

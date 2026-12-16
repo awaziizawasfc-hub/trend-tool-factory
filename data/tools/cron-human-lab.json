@@ -1,0 +1,37 @@
+{
+  "slug": "cron-human-lab",
+  "title": "Cron & CRON_TZ Human Lab",
+  "summary": "Offline 5-field cron and CRON_TZ parser that explains schedules in plain English and compares the next 10 runs across IANA timezones and UTC.",
+  "category": "devtools",
+  "keywords": [
+    "cron",
+    "cron-tz",
+    "timezone",
+    "dst",
+    "scheduler",
+    "intl"
+  ],
+  "created_at": "2026-12-16T08:00:00Z",
+  "source_url": "https://news.ycombinator.com/item?id=41892310",
+  "source_platform": "hackernews",
+  "problem_summary": "Engineers frequently misread crontab schedules involving CRON_TZ prefixes, Daylight Saving Time transitions, and the standard OR rule when both day-of-month and day-of-week are constrained.",
+  "why_selected": "Recurring developer debugging pain with zero-backend browser execution using native Intl.DateTimeFormat and shareable compressed URL hashes.",
+  "ideation_score": 89,
+  "rubric_breakdown": {
+    "real_pain": 23,
+    "client_fit": 20,
+    "uniqueness": 16,
+    "shareability_seo": 17,
+    "monetization": 13
+  },
+  "build_notes": [
+    "Implemented pure DST-safe 5-field cron and CRON_TZ parser using Intl.DateTimeFormat with hourCycle h23.",
+    "Added English description generator, 5-field token breakdown, and next-10 runs UTC vs IANA timezone comparison table.",
+    "Added lz-string URL-hash persistence and one-click sample presets with zero external network requests."
+  ],
+  "launch_drafts": {
+    "x": "Built an offline Cron & CRON_TZ Human Lab: inspect DST shifts, compare IANA timezone vs UTC next-10 runs, and share schedules via compressed URL hash. Zero backend.",
+    "hn": "Show HN: Offline Cron & CRON_TZ Lab using Intl.DateTimeFormat (DST-aware next-10 runs + UTC comparison)",
+    "reddit": "I built a 100% client-side Cron and CRON_TZ explainer that catches DST skipped hours and day-of-month/day-of-week OR semantics."
+  }
+}

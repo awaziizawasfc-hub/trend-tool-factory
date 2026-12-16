@@ -1,0 +1,156 @@
+---
+import '../styles/global.css';
+import { SITE_CONFIG } from '../config/site';
+
+interface Props {
+  title?: string;
+  description?: string;
+  canonicalPath?: string;
+}
+
+const {
+  title = SITE_CONFIG.name,
+  description = SITE_CONFIG.description,
+  canonicalPath = '/',
+} = Astro.props;
+
+const fullTitle = title === SITE_CONFIG.name ? title : `${title} | ${SITE_CONFIG.name}`;
+const baseUrl = SITE_CONFIG.siteUrl.replace(/\/+$/, '');
+const normalizedPath = canonicalPath.startsWith('/') ? canonicalPath : `/${canonicalPath}`;
+const canonicalUrl = `${baseUrl}${normalizedPath}`;
+const cfToken = SITE_CONFIG.cfWebAnalyticsToken.trim();
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonicalUrl} />
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      title={`${SITE_CONFIG.name} RSS Feed`}
+      href="/rss.xml"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta name="theme-color" content="#0f172a" />
+  </head>
+  <body class="min-h-screen flex flex-col bg-[var(--color-background)] text-[var(--color-foreground)]">
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-[var(--color-accent)] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[var(--color-on-accent)]"
+    >
+      Skip to main content
+    </a>
+
+    <header class="border-b border-[var(--color-border-subtle)] bg-[var(--color-background)]">
+      <div class="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
+        <a
+          href="/"
+          class="inline-flex items-center gap-2.5 text-base font-semibold tracking-tight text-[var(--color-foreground)] ui-transition hover:text-[var(--color-accent)]"
+        >
+          <svg
+            aria-hidden="true"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="text-[var(--color-accent)] shrink-0"
+          >
+            <polyline points="4 17 10 11 4 5" />
+            <line x1="12" y1="19" x2="20" y2="19" />
+          </svg>
+          <span>{SITE_CONFIG.name}</span>
+        </a>
+
+        <nav aria-label="Primary navigation" class="flex flex-wrap items-center gap-2 sm:gap-3">
+          <a
+            href="/"
+            class="rounded-md px-2.5 py-2 text-sm font-medium text-[var(--color-muted-foreground)] ui-transition hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)]"
+          >
+            Directory
+          </a>
+          <a
+            href="/rss.xml"
+            class="rounded-md px-2.5 py-2 text-sm font-medium text-[var(--color-muted-foreground)] ui-transition hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)]"
+          >
+            RSS
+          </a>
+          <a
+            href="/registry.json"
+            class="rounded-md px-2.5 py-2 text-sm font-medium text-[var(--color-muted-foreground)] ui-transition hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)]"
+          >
+            Registry
+          </a>
+          <a
+            href={SITE_CONFIG.githubRepoUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="rounded-md px-2.5 py-2 text-sm font-medium text-[var(--color-muted-foreground)] ui-transition hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)]"
+          >
+            GitHub
+          </a>
+          <a
+            href={SITE_CONFIG.sponsorUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1.5 rounded-md bg-[var(--color-accent)] px-3.5 py-2 text-sm font-semibold text-[var(--color-on-accent)] ui-transition hover:bg-[var(--color-accent-hover)]"
+          >
+            Sponsor
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main-content" class="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
+      <slot />
+    </main>
+
+    <footer class="border-t border-[var(--color-border-subtle)] bg-[var(--color-background)]">
+      <div class="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-6 text-sm text-[var(--color-muted-foreground)] sm:flex-row sm:items-center sm:justify-between sm:px-6">
+        <ul class="flex flex-wrap items-center gap-y-2">
+          <li class="pr-3">100% Client-Side</li>
+          <li class="border-l border-[var(--color-border-subtle)] px-3">Zero Tracking</li>
+          <li class="border-l border-[var(--color-border-subtle)] pl-3">Autonomous AI Workshop</li>
+        </ul>
+
+        <div class="flex flex-wrap items-center gap-4">
+          <a
+            href={SITE_CONFIG.feedbackUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="underline decoration-[var(--color-border)] underline-offset-4 ui-transition hover:text-[var(--color-foreground)]"
+          >
+            Report an issue
+          </a>
+          <a
+            href="/rss.xml"
+            class="underline decoration-[var(--color-border)] underline-offset-4 ui-transition hover:text-[var(--color-foreground)]"
+          >
+            Subscribe via RSS
+          </a>
+        </div>
+      </div>
+    </footer>
+
+    {
+      cfToken && (
+        <script
+          defer
+          src="https://static.cloudflareinsights.com/beacon.min.js"
+          data-cf-beacon={`{"token":"${cfToken}"}`}
+        />
+      )
+    }
+  </body>
+</html>

@@ -1,0 +1,50 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ToolDirectory from '../components/ToolDirectory';
+import { SITE_CONFIG } from '../config/site';
+import { loadAllTools } from '../lib/catalog';
+
+const tools = await loadAllTools();
+const toolCountLabel = tools.length === 1 ? '1 shipped utility' : `${tools.length} shipped utilities`;
+---
+
+<BaseLayout title={SITE_CONFIG.name} description={SITE_CONFIG.description} canonicalPath="/">
+  <section class="mb-8 border-b border-[var(--color-border-subtle)] pb-8">
+    <div class="max-w-3xl space-y-4">
+      <div class="inline-flex items-center gap-2 rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-card)] px-3 py-1 text-sm text-[var(--color-muted-foreground)]">
+        <span class="font-mono-data font-semibold text-[var(--color-accent)]">{toolCountLabel}</span>
+        <span aria-hidden="true">/</span>
+        <span>Offline-first browser tools</span>
+      </div>
+
+      <h1 class="text-3xl font-bold tracking-tight text-[var(--color-foreground)] sm:text-4xl">
+        Developer utilities built from real engineering pain points
+      </h1>
+
+      <p class="text-base leading-relaxed text-[var(--color-muted-foreground)] sm:text-lg">
+        {SITE_CONFIG.tagline} Every utility runs locally in your browser under a strict offline Content Security Policy and links back to the original discussion that inspired it.
+      </p>
+
+      <div class="flex flex-wrap items-center gap-3 pt-1">
+        {
+          tools[0] && (
+            <a
+              href={`/tools/${tools[0].slug}`}
+              class="inline-flex items-center rounded-md bg-[var(--color-accent)] px-4 py-2.5 text-sm font-semibold text-[var(--color-on-accent)] ui-transition hover:bg-[var(--color-accent-hover)]"
+            >
+              Open latest: {tools[0].title}
+            </a>
+          )
+        }
+        <a
+          href="/registry.json"
+          class="inline-flex items-center rounded-md border border-[var(--color-border)] bg-[var(--color-card)] px-4 py-2.5 text-sm font-medium text-[var(--color-foreground)] ui-transition hover:bg-[var(--color-muted)]"
+        >
+          Inspect registry.json
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <ToolDirectory tools={tools} client:load />
+</BaseLayout>
