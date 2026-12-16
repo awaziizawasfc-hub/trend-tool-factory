@@ -264,7 +264,10 @@ function parseField(raw: string, spec: FieldSpec): { ok: true; field: ParsedCron
           field: spec.key,
         };
       }
-      const normalizedEnd = spec.wrapSevenToZero && parsedEnd === 7 ? 7 : parsedEnd;
+      const normalizedEnd =
+        spec.wrapSevenToZero && (parsedEnd === 7 || (parsedStart >= 1 && parsedEnd === 0))
+          ? 7
+          : parsedEnd;
       if (parsedStart > normalizedEnd) {
         return {
           ok: false,

@@ -4,6 +4,7 @@ import {
   getNextRunsInZone,
   parseCronExpression,
 } from '../src/tools/cron-human-lab/cron-engine';
+import { buildTimezoneOptions } from '../src/tools/cron-human-lab/index';
 
 describe('cron-human-lab pure cron & CRON_TZ engine', () => {
   it('parses standard 5-field expressions, ranges, steps, lists, and named months/weekdays', () => {
@@ -199,5 +200,53 @@ describe('cron-human-lab pure cron & CRON_TZ engine', () => {
       from: new Date('2026-01-01T00:00:00.000Z'),
     });
     expect(impossible.ok).toBe(false);
+  });
+
+  it('supports weekday ranges ending in Sunday like MON-SUN while still rejecting invalid reverse weekday ranges like FRI-TUE', () => {
+    const monSun = parseCronExpression('0 9 * * MON-SUN');
+    expect(monSun.ok).toBe(true);
+    if (monSun.ok) {
+      expect(monSun.fields.dayOfWeek.values).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    }
+
+    const friSun = parseCronExpression('0 9 * * FRI-SUN');
+    expect(friSun.ok).toBe(true);
+    if (friSun.ok) {
+      expect(friSun.fields.dayOfWeek.values).toEqual([0, 5, 6]);
+    }
+
+    const monZero = parseCronExpression('0 9 * * 1-0');
+    expect(monZero.ok).toBe(true);
+    if (monZero.ok) {
+      expect(monZero.fields.dayOfWeek.values).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    }
+
+    const monSunStep = parseCronExpression('0 9 * * MON-SUN/2');
+    expect(monSunStep.ok).toBe(true);
+    if (monSunStep.ok) {
+      expect(monSunStep.fields.dayOfWeek.values).toEqual([0, 1, 3, 5]);
+    }
+
+    const sunSun = parseCronExpression('0 9 * * SUN-SUN');
+    expect(sunSun.ok).toBe(true);
+    if (sunSun.ok) {
+      expect(sunSun.fields.dayOfWeek.values).toEqual([0]);
+    }
+
+    expect(parseCronExpression('0 9 * * FRI-TUE').ok).toBe(false);
+    expect(parseCronExpression('0 9 * * 5-2').ok).toBe(false);
+  });
+
+  it('includes valid shared-link timezones not in COMMON_TIMEZONES while excluding invalid zones in buildTimezoneOptions', () => {
+    const withShared = buildTimezoneOptions(null, 'Pacific/Auckland');
+    expect(withShared).toContain('Pacific/Auckland');
+    expect(withShared).toContain('UTC');
+
+    const withBoth = buildTimezoneOptions('Pacific/Honolulu', 'Pacific/Auckland');
+    expect(withBoth).toContain('Pacific/Honolulu');
+    expect(withBoth).toContain('Pacific/Auckland');
+
+    const withInvalid = buildTimezoneOptions(null, 'Mars/Olympus_Mons');
+    expect(withInvalid).not.toContain('Mars/Olympus_Mons');
   });
 });

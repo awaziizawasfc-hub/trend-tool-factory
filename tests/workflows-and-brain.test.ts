@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { load as loadYaml } from 'js-yaml';
+import { RejectedTopicSchema } from '../src/lib/schemas';
 
 describe('workflows & repo-embedded brain', () => {
   it('validates .agents/environment.json, .gitignore, and brain instructions', () => {
@@ -73,6 +74,32 @@ describe('workflows & repo-embedded brain', () => {
     expect(prRaw).toContain('isPlainObject');
     expect(prRaw).toContain('updateBranch');
     expect(prRaw).toMatch(/405|409/);
+    expect(prRaw).toMatch(/git diff\s+--no-renames\s+--name-only/);
+
+    const skillMd = readFileSync('.agents/skills/factory-cycle/SKILL.md', 'utf8');
+    expect(skillMd).toMatch(/git diff\s+--no-renames\s+--name-only/);
+
+    const repoRegexMatch = skillMd.match(/u\.match\(\/(.+?)\/\)/);
+    expect(repoRegexMatch).toBeTruthy();
+    const repoRegex = new RegExp(repoRegexMatch![1]);
+    expect('https://github.com/owner/my.dotted.repo.git'.match(repoRegex)?.[1]).toBe(
+      'owner/my.dotted.repo',
+    );
+    expect('https://github.com/owner/my.dotted.repo'.match(repoRegex)?.[1]).toBe(
+      'owner/my.dotted.repo',
+    );
+    expect('git@github.com:owner/my.dotted.repo.git'.match(repoRegex)?.[1]).toBe(
+      'owner/my.dotted.repo',
+    );
+
+    const step5Start = skillMd.indexOf('## Step 5:');
+    const step6Start = skillMd.indexOf('## Step 6:');
+    const buildIdx = skillMd.indexOf('npm run build', step6Start);
+    const screenshotsIdx = skillMd.indexOf('--screenshots-dir');
+    expect(step5Start).toBeGreaterThan(-1);
+    expect(step6Start).toBeGreaterThan(step5Start);
+    expect(buildIdx).toBeGreaterThan(step6Start);
+    expect(screenshotsIdx).toBeGreaterThan(buildIdx);
 
     const cleanupRaw = readFileSync('.github/workflows/factory-cleanup.yml', 'utf8');
     const cleanupDoc = loadYaml(cleanupRaw) as Record<string, any>;
@@ -255,6 +282,291 @@ describe('workflows & repo-embedded brain', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('persists data/rejected logs via factory-log PR before retiring 7d stale needs-human-review PRs in factory-cleanup.yml', async () => {
+    const cleanupDoc = loadYaml(readFileSync('.github/workflows/factory-cleanup.yml', 'utf8')) as Record<string, any>;
+    const scriptStep = (cleanupDoc.jobs['cleanup-stale-reviews'].steps as Array<Record<string, any>>).find((s) =>
+      String(s.uses ?? '').startsWith('actions/github-script'),
+    );
+    expect(scriptStep?.with?.script).toBeTruthy();
+    const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor as new (
+      ...args: string[]
+    ) => (...vals: unknown[]) => Promise<void>;
+    const runCleanup = new AsyncFunction('github', 'context', 'core', scriptStep!.with.script);
+
+    const runCleanupScenario = async ({
+      openPrs,
+      toolFiles,
+      prChangedFiles,
+      failLogMerge,
+    }: {
+      openPrs: Array<Record<string, any>>;
+      toolFiles: Record<string, Record<string, any>>;
+      prChangedFiles?: Record<number, Array<{ filename: string }>>;
+      failLogMerge?: boolean;
+    }) => {
+      const events: Array<{ op: string; detail: Record<string, any> }> = [];
+      const createdRefs: Array<{ ref: string; sha: string }> = [];
+      const deletedRefs: string[] = [];
+      const writtenFiles: Array<{ path: string; branch: string; contentText: string }> = [];
+      const createdPrs: Array<Record<string, any>> = [];
+      const mergedPrs: Array<{ pull_number: number; merge_method?: string }> = [];
+      const closedPrNumbers: number[] = [];
+      const comments: Array<{ issue_number: number; body: string }> = [];
+      const warnings: string[] = [];
+      const infos: string[] = [];
+
+      let nextPrNumber = 500;
+      const fakeGithub = {
+        paginate: async (fn: (params: Record<string, any>) => Promise<{ data: any[] }>, params: Record<string, any>) =>
+          (await fn(params)).data,
+        rest: {
+          repos: {
+            get: async () => ({ data: { default_branch: 'main' } }),
+            getContent: async ({ path: filePath, ref }: { path: string; ref: string }) => {
+              events.push({ op: 'getContent', detail: { path: filePath, ref } });
+              const payload = toolFiles[filePath];
+              if (!payload) {
+                throw Object.assign(new Error(`Not Found: ${filePath}`), { status: 404 });
+              }
+              return {
+                data: {
+                  type: 'file',
+                  encoding: 'base64',
+                  content: Buffer.from(JSON.stringify(payload), 'utf8').toString('base64'),
+                },
+              };
+            },
+            createOrUpdateFileContents: async (params: {
+              path: string;
+              branch: string;
+              content: string;
+              message: string;
+            }) => {
+              const contentText = Buffer.from(params.content, 'base64').toString('utf8');
+              writtenFiles.push({ path: params.path, branch: params.branch, contentText });
+              events.push({ op: 'createOrUpdateFileContents', detail: { path: params.path, branch: params.branch } });
+              return { data: {} };
+            },
+          },
+          git: {
+            getRef: async ({ ref }: { ref: string }) => {
+              events.push({ op: 'getRef', detail: { ref } });
+              return { data: { object: { sha: 'base-main-sha' } } };
+            },
+            createRef: async ({ ref, sha }: { ref: string; sha: string }) => {
+              createdRefs.push({ ref, sha });
+              events.push({ op: 'createRef', detail: { ref, sha } });
+              return { data: {} };
+            },
+            updateRef: async ({ ref, sha }: { ref: string; sha: string }) => {
+              events.push({ op: 'updateRef', detail: { ref, sha } });
+              return { data: {} };
+            },
+            deleteRef: async ({ ref }: { ref: string }) => {
+              deletedRefs.push(ref);
+              events.push({ op: 'deleteRef', detail: { ref } });
+              return { data: {} };
+            },
+          },
+          pulls: {
+            list: async (params: Record<string, any>) => {
+              if (params.head) {
+                return { data: [] };
+              }
+              return { data: openPrs };
+            },
+            listFiles: async ({ pull_number }: { pull_number: number }) => ({
+              data: prChangedFiles?.[pull_number] ?? [],
+            }),
+            create: async (params: Record<string, any>) => {
+              const pr: Record<string, any> = { number: nextPrNumber++, ...params };
+              createdPrs.push(pr);
+              events.push({ op: 'pulls.create', detail: { number: pr.number, head: pr.head, base: pr.base } });
+              return { data: pr };
+            },
+            merge: async (params: { pull_number: number; merge_method?: string }) => {
+              if (failLogMerge) {
+                throw Object.assign(new Error('Required status check "CI" is expected'), { status: 405 });
+              }
+              mergedPrs.push({ pull_number: params.pull_number, merge_method: params.merge_method });
+              events.push({ op: 'pulls.merge', detail: { pull_number: params.pull_number } });
+              return { data: { merged: true } };
+            },
+            update: async ({ pull_number, state }: { pull_number: number; state: string }) => {
+              if (state === 'closed') {
+                closedPrNumbers.push(pull_number);
+              }
+              events.push({ op: 'pulls.update', detail: { pull_number, state } });
+              return { data: { number: pull_number, state } };
+            },
+          },
+          issues: {
+            createComment: async ({ issue_number, body }: { issue_number: number; body: string }) => {
+              comments.push({ issue_number, body });
+              events.push({ op: 'createComment', detail: { issue_number } });
+              return { data: {} };
+            },
+          },
+        },
+      };
+
+      const fakeContext = {
+        repo: { owner: 'owner', repo: 'trend-tool-factory' },
+        payload: { repository: { default_branch: 'main' } },
+      };
+      const fakeCore = {
+        info: (msg: string) => infos.push(msg),
+        warning: (msg: string) => warnings.push(msg),
+        setFailed: (msg: string) => {
+          throw new Error(`Unexpected setFailed: ${msg}`);
+        },
+      };
+
+      await runCleanup(fakeGithub, fakeContext, fakeCore);
+      return {
+        events,
+        createdRefs,
+        deletedRefs,
+        writtenFiles,
+        createdPrs,
+        mergedPrs,
+        closedPrNumbers,
+        comments,
+        warnings,
+        infos,
+      };
+    };
+
+    const daysAgoIso = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+
+    const happy = await runCleanupScenario({
+      openPrs: [
+        {
+          number: 77,
+          title: 'feat(tool): Sample Tool (sample-tool)',
+          html_url: 'https://github.com/owner/trend-tool-factory/pull/77',
+          updated_at: daysAgoIso(10),
+          labels: [{ name: 'needs-human-review' }],
+          base: { ref: 'main' },
+          head: {
+            ref: 'factory/2026-12-01-sample-tool',
+            sha: 'sha-77',
+            repo: { full_name: 'owner/trend-tool-factory', owner: { login: 'owner' }, name: 'trend-tool-factory' },
+          },
+        },
+        {
+          number: 78,
+          title: 'feat(tool): Fresh Review (fresh-review)',
+          updated_at: daysAgoIso(2),
+          labels: [{ name: 'needs-human-review' }],
+          base: { ref: 'main' },
+          head: {
+            ref: 'factory/2026-12-14-fresh-review',
+            repo: { full_name: 'owner/trend-tool-factory' },
+          },
+        },
+        {
+          number: 79,
+          title: 'feat(tool): Manual Ready (manual-ready)',
+          updated_at: daysAgoIso(12),
+          labels: [{ name: 'ready-for-review' }],
+          base: { ref: 'main' },
+          head: {
+            ref: 'factory/2026-12-04-manual-ready',
+            repo: { full_name: 'owner/trend-tool-factory' },
+          },
+        },
+      ],
+      toolFiles: {
+        'data/tools/sample-tool.json': {
+          slug: 'sample-tool',
+          title: 'Sample Tool',
+          source_url: 'https://news.ycombinator.com/item?id=123',
+          keywords: ['sample', 'offline'],
+        },
+      },
+    });
+
+    expect(happy.closedPrNumbers).toEqual([77]);
+    expect(happy.comments.map((c) => c.issue_number)).toEqual([77]);
+    expect(happy.createdRefs).toEqual([{ ref: 'refs/heads/factory-log/cleanup-pr-77', sha: 'base-main-sha' }]);
+    expect(happy.writtenFiles).toHaveLength(1);
+    expect(happy.writtenFiles[0].branch).toBe('factory-log/cleanup-pr-77');
+    const writtenJson = JSON.parse(happy.writtenFiles[0].contentText);
+    expect(RejectedTopicSchema.safeParse(writtenJson).success).toBe(true);
+    expect(writtenJson).toMatchObject({
+      topic: 'Sample Tool',
+      source_url: 'https://news.ycombinator.com/item?id=123',
+      reason: 'stale-needs-human-review-7d',
+      keywords: ['sample', 'offline'],
+    });
+    expect(happy.writtenFiles[0].path).toBe(`data/rejected/${writtenJson.id}.json`);
+    expect(happy.createdPrs).toHaveLength(1);
+    expect(happy.createdPrs[0]).toMatchObject({
+      head: 'factory-log/cleanup-pr-77',
+      base: 'main',
+    });
+    expect(happy.mergedPrs).toEqual([{ pull_number: 500, merge_method: 'squash' }]);
+    expect(happy.deletedRefs).toContain('heads/factory-log/cleanup-pr-77');
+    expect(happy.deletedRefs).toContain('heads/factory/2026-12-01-sample-tool');
+
+    const getContentIdx = happy.events.findIndex(
+      (e) => e.op === 'getContent' && e.detail.path === 'data/tools/sample-tool.json',
+    );
+    const deleteToolRefIdx = happy.events.findIndex(
+      (e) => e.op === 'deleteRef' && e.detail.ref === 'heads/factory/2026-12-01-sample-tool',
+    );
+    expect(getContentIdx).toBeGreaterThan(-1);
+    expect(deleteToolRefIdx).toBeGreaterThan(getContentIdx);
+
+    // Branch-protection merge rejection fallback + slug extracted from PR changed files
+    const blocked = await runCleanupScenario({
+      openPrs: [
+        {
+          number: 88,
+          title: 'feat(tool): Fallback Slug Tool',
+          html_url: 'https://github.com/owner/trend-tool-factory/pull/88',
+          updated_at: daysAgoIso(9),
+          labels: [{ name: 'needs-human-review' }],
+          base: { ref: 'main' },
+          head: {
+            ref: 'factory/custom-retired-branch',
+            sha: 'sha-88',
+            repo: { full_name: 'owner/trend-tool-factory', owner: { login: 'owner' }, name: 'trend-tool-factory' },
+          },
+        },
+      ],
+      prChangedFiles: {
+        88: [{ filename: 'data/tools/fallback-slug.json' }, { filename: 'src/tools/fallback-slug/index.tsx' }],
+      },
+      toolFiles: {
+        'data/tools/fallback-slug.json': {
+          slug: 'fallback-slug',
+          title: 'Fallback Slug Tool',
+          source_url: 'https://github.com/example/issue/1',
+          keywords: ['fallback'],
+        },
+      },
+      failLogMerge: true,
+    });
+
+    expect(blocked.warnings.length).toBeGreaterThan(0);
+    expect(blocked.writtenFiles).toHaveLength(1);
+    const blockedWritten = JSON.parse(blocked.writtenFiles[0].contentText);
+    expect(RejectedTopicSchema.safeParse(blockedWritten).success).toBe(true);
+    expect(blockedWritten).toMatchObject({
+      topic: 'Fallback Slug Tool',
+      source_url: 'https://github.com/example/issue/1',
+      reason: 'stale-needs-human-review-7d',
+      keywords: ['fallback'],
+    });
+    expect(blocked.createdPrs).toHaveLength(1);
+    expect(blocked.mergedPrs).toHaveLength(0);
+    expect(blocked.deletedRefs).not.toContain('heads/factory-log/cleanup-pr-88');
+    expect(blocked.closedPrNumbers).toEqual([88]);
+    expect(blocked.deletedRefs).toContain('heads/factory/custom-retired-branch');
   });
 
   it('validates SETUP.md documents Phase A->B switch, Remote Agents permissions, and CRON_TZ', () => {

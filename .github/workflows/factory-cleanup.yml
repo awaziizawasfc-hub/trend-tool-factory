@@ -20,6 +20,266 @@ jobs:
             const { owner, repo } = context.repo;
             const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
             const nowMs = Date.now();
+            const SLUG_BRANCH_RE = /^factory\/\d{4}-\d{2}-\d{2}-([a-z0-9]+(?:-[a-z0-9]+)*)$/;
+            const TOOL_META_FILE_RE = /^data\/tools\/([a-z0-9]+(?:-[a-z0-9]+)*)\.json$/;
+
+            const warn = (msg) => {
+              if (typeof core.warning === 'function') {
+                core.warning(msg);
+              } else {
+                core.info(`WARNING: ${msg}`);
+              }
+            };
+
+            const isPlainObject = (val) =>
+              val !== null && typeof val === 'object' && !Array.isArray(val);
+
+            const toValidHttpUrl = (candidate, fallbackUrl) => {
+              if (typeof candidate === 'string' && candidate.trim()) {
+                try {
+                  const parsed = new URL(candidate.trim());
+                  if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+                    return parsed.toString();
+                  }
+                } catch {}
+              }
+              return fallbackUrl;
+            };
+
+            let repoDefaultBranch = context.payload?.repository?.default_branch;
+            if (!repoDefaultBranch && typeof github.rest.repos?.get === 'function') {
+              try {
+                const { data: repoInfo } = await github.rest.repos.get({ owner, repo });
+                repoDefaultBranch = repoInfo?.default_branch;
+              } catch (err) {
+                core.info(`Could not fetch repository metadata: ${err.message}`);
+              }
+            }
+
+            const extractSlugFromPr = async (pr) => {
+              const headRef = pr.head?.ref;
+              if (typeof headRef === 'string') {
+                const match = SLUG_BRANCH_RE.exec(headRef);
+                if (match) {
+                  return match[1];
+                }
+              }
+
+              if (typeof github.rest.pulls?.listFiles === 'function') {
+                try {
+                  const files = await github.paginate(github.rest.pulls.listFiles, {
+                    owner,
+                    repo,
+                    pull_number: pr.number,
+                    per_page: 100,
+                  });
+                  for (const file of files || []) {
+                    const match = TOOL_META_FILE_RE.exec(String(file?.filename || ''));
+                    if (match) {
+                      return match[1];
+                    }
+                  }
+                } catch (err) {
+                  core.info(`Could not list changed files for PR #${pr.number}: ${err.message}`);
+                }
+              }
+
+              return null;
+            };
+
+            const readToolMetaFromHead = async (pr, slug) => {
+              if (!slug || typeof github.rest.repos?.getContent !== 'function') {
+                return null;
+              }
+              const headOwner = pr.head?.repo?.owner?.login || owner;
+              const headRepo = pr.head?.repo?.name || repo;
+              const headRef = pr.head?.ref || pr.head?.sha;
+              if (!headRef) {
+                return null;
+              }
+
+              try {
+                const { data: contentData } = await github.rest.repos.getContent({
+                  owner: headOwner,
+                  repo: headRepo,
+                  path: `data/tools/${slug}.json`,
+                  ref: headRef,
+                });
+                if (
+                  !contentData ||
+                  Array.isArray(contentData) ||
+                  typeof contentData.content !== 'string'
+                ) {
+                  return null;
+                }
+                const decoded =
+                  contentData.encoding === 'base64'
+                    ? Buffer.from(contentData.content.replace(/\n/g, ''), 'base64').toString('utf8')
+                    : contentData.content;
+                const parsed = JSON.parse(decoded);
+                return isPlainObject(parsed) ? parsed : null;
+              } catch (err) {
+                core.info(`Could not read data/tools/${slug}.json on ${headRef}: ${err.message}`);
+                return null;
+              }
+            };
+
+            const persistRejectionLog = async (pr, slug, toolMeta) => {
+              const rejectedAt = new Date(nowMs).toISOString();
+              const datePrefix = rejectedAt.slice(0, 10);
+              const id = slug ? `${datePrefix}-${slug}-pr-${pr.number}` : `${datePrefix}-pr-${pr.number}`;
+              const fallbackPrUrl = toValidHttpUrl(
+                pr.html_url,
+                `https://github.com/${owner}/${repo}/pull/${pr.number}`,
+              );
+
+              const topic =
+                typeof toolMeta?.title === 'string' && toolMeta.title.trim()
+                  ? toolMeta.title.trim()
+                  : typeof pr.title === 'string' && pr.title.trim()
+                    ? pr.title.trim()
+                    : slug || `Stale PR #${pr.number}`;
+
+              const keywords = Array.isArray(toolMeta?.keywords)
+                ? toolMeta.keywords
+                    .filter((k) => typeof k === 'string')
+                    .map((k) => k.trim())
+                    .filter(Boolean)
+                : [];
+
+              const rejectedRecord = {
+                id,
+                topic,
+                source_url: toValidHttpUrl(toolMeta?.source_url, fallbackPrUrl),
+                reason: 'stale-needs-human-review-7d',
+                rejected_at: rejectedAt,
+                keywords,
+              };
+
+              const targetBranch = repoDefaultBranch || pr.base?.ref || 'main';
+              const logBranch = `factory-log/cleanup-pr-${pr.number}`;
+              const rejectedPath = `data/rejected/${id}.json`;
+              const contentBase64 = Buffer.from(
+                `${JSON.stringify(rejectedRecord, null, 2)}\n`,
+                'utf8',
+              ).toString('base64');
+
+              const { data: baseRefData } = await github.rest.git.getRef({
+                owner,
+                repo,
+                ref: `heads/${targetBranch}`,
+              });
+              const baseSha = baseRefData.object.sha;
+
+              let branchExisted = false;
+              try {
+                await github.rest.git.createRef({
+                  owner,
+                  repo,
+                  ref: `refs/heads/${logBranch}`,
+                  sha: baseSha,
+                });
+              } catch (refErr) {
+                if (refErr?.status === 422) {
+                  branchExisted = true;
+                  await github.rest.git.updateRef({
+                    owner,
+                    repo,
+                    ref: `heads/${logBranch}`,
+                    sha: baseSha,
+                    force: true,
+                  });
+                } else {
+                  throw refErr;
+                }
+              }
+
+              let existingSha;
+              if (branchExisted) {
+                try {
+                  const { data: existingFile } = await github.rest.repos.getContent({
+                    owner,
+                    repo,
+                    path: rejectedPath,
+                    ref: logBranch,
+                  });
+                  if (existingFile && !Array.isArray(existingFile) && existingFile.sha) {
+                    existingSha = existingFile.sha;
+                  }
+                } catch (err) {
+                  if (err?.status !== 404) throw err;
+                }
+              }
+
+              await github.rest.repos.createOrUpdateFileContents({
+                owner,
+                repo,
+                path: rejectedPath,
+                message: `chore(factory): log retired stale PR #${pr.number} (${slug || id})`,
+                content: contentBase64,
+                branch: logBranch,
+                ...(existingSha ? { sha: existingSha } : {}),
+              });
+
+              const logPrTitle = `chore(factory-log): record retired stale PR #${pr.number} (${slug || id})`;
+              const logPrBody = [
+                `Persists \`${rejectedPath}\` for stale \`needs-human-review\` PR #${pr.number} retired after 7+ days without review.`,
+                '',
+                `- **Reason:** \`${rejectedRecord.reason}\``,
+                `- **Original PR:** #${pr.number}`,
+                `- **Source:** ${rejectedRecord.source_url}`,
+              ].join('\n');
+
+              const { data: existingLogPrs } = await github.rest.pulls.list({
+                owner,
+                repo,
+                state: 'open',
+                head: `${owner}:${logBranch}`,
+                base: targetBranch,
+              });
+              let logPr = existingLogPrs?.[0];
+              if (!logPr) {
+                const { data: createdLogPr } = await github.rest.pulls.create({
+                  owner,
+                  repo,
+                  title: logPrTitle,
+                  head: logBranch,
+                  base: targetBranch,
+                  body: logPrBody,
+                });
+                logPr = createdLogPr;
+              }
+
+              let logMerged = false;
+              try {
+                await github.rest.pulls.merge({
+                  owner,
+                  repo,
+                  pull_number: logPr.number,
+                  merge_method: 'squash',
+                  commit_title: `${logPrTitle} (#${logPr.number})`,
+                });
+                logMerged = true;
+              } catch (mergeErr) {
+                warn(
+                  `Could not auto-merge rejection log PR #${logPr.number} for stale PR #${pr.number} (manual/status approval may be required): ${mergeErr.message}`,
+                );
+              }
+
+              if (logMerged) {
+                try {
+                  await github.rest.git.deleteRef({
+                    owner,
+                    repo,
+                    ref: `heads/${logBranch}`,
+                  });
+                } catch (delLogErr) {
+                  core.info(`Skipping branch delete for ${logBranch}: ${delLogErr.message}`);
+                }
+              }
+
+              return { rejectedPath, logPrNumber: logPr.number, logMerged };
+            };
 
             const openPrs = await github.paginate(github.rest.pulls.list, {
               owner,
@@ -50,6 +310,18 @@ jobs:
 
               const ageDays = Math.floor(ageMs / (24 * 60 * 60 * 1000));
 
+              let logSummaryLine = null;
+              try {
+                const slug = await extractSlugFromPr(pr);
+                const toolMeta = await readToolMetaFromHead(pr, slug);
+                const logResult = await persistRejectionLog(pr, slug, toolMeta);
+                logSummaryLine = `- Rejection log \`${logResult.rejectedPath}\` recorded in PR #${logResult.logPrNumber}${logResult.logMerged ? ' (auto-merged)' : ' (pending branch-protection approval)'}.`;
+              } catch (logErr) {
+                warn(
+                  `Failed to persist rejection log for stale PR #${pr.number}: ${logErr.message}`,
+                );
+              }
+
               await github.rest.issues.createComment({
                 owner,
                 repo,
@@ -58,6 +330,7 @@ jobs:
                   `Closing this \`needs-human-review\` PR automatically after **${ageDays} days** without review or updates (7-day stale cleanup policy).`,
                   '',
                   '- Phase B middle-band tools (`ideation_score` 75–79 or `ci_quality_score` 70–84) wait for human sign-off and are retired automatically after 7 days so stale branches never accumulate.',
+                  ...(logSummaryLine ? [logSummaryLine] : []),
                   '- You can still reopen this PR manually if you want to review and merge it later.',
                 ].join('\n'),
               });

@@ -4,6 +4,7 @@ import { compressToEncodedURIComponent, decompressFromEncodedURIComponent } from
 import {
   describeCronExpression,
   getNextRunsInZone,
+  isValidIanaTimeZone,
   parseCronExpression,
 } from './cron-engine';
 
@@ -85,6 +86,27 @@ const COMMON_TIMEZONES = [
 const DEFAULT_EXPRESSION = '0 9 * * 1-5';
 const DEFAULT_TIMEZONE = 'UTC';
 
+/**
+ * Builds the deduplicated timezone dropdown options, preserving local and valid shared-link zones.
+ */
+export function buildTimezoneOptions(
+  localZone: string | null,
+  selectedTimezone: string,
+): string[] {
+  const list = [...COMMON_TIMEZONES];
+  if (localZone && !list.includes(localZone) && isValidIanaTimeZone(localZone)) {
+    list.push(localZone);
+  }
+  if (
+    selectedTimezone &&
+    !list.includes(selectedTimezone) &&
+    isValidIanaTimeZone(selectedTimezone)
+  ) {
+    list.push(selectedTimezone);
+  }
+  return list;
+}
+
 function decodeHashState(): { expr?: string; tz?: string } | null {
   if (typeof window === 'undefined') {
     return null;
@@ -151,13 +173,10 @@ export default function CronHumanLab() {
     window.history.replaceState(null, '', `#s=${payload}`);
   }, [expressionInput, selectedTimezone]);
 
-  const timezoneOptions = useMemo(() => {
-    const list = [...COMMON_TIMEZONES];
-    if (localZone && !list.includes(localZone)) {
-      list.push(localZone);
-    }
-    return list;
-  }, [localZone]);
+  const timezoneOptions = useMemo(
+    () => buildTimezoneOptions(localZone, selectedTimezone),
+    [localZone, selectedTimezone],
+  );
 
   const parsed = useMemo(
     () => parseCronExpression(expressionInput, selectedTimezone),

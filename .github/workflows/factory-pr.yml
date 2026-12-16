@@ -46,9 +46,9 @@ jobs:
           fi
           BASE_SHA="$(git merge-base "origin/${BASE_BRANCH}" HEAD 2>/dev/null || true)"
           if [ -n "$BASE_SHA" ]; then
-            CHANGED_FILES="$(git diff --name-only "$BASE_SHA" HEAD | paste -sd, -)"
+            CHANGED_FILES="$(git diff --no-renames --name-only "$BASE_SHA" HEAD | paste -sd, -)"
           else
-            CHANGED_FILES="$(git diff-tree --no-commit-id --name-only -r HEAD | paste -sd, -)"
+            CHANGED_FILES="$(git diff-tree --no-renames --no-commit-id --name-only -r HEAD | paste -sd, -)"
           fi
           {
             echo "base_branch=${BASE_BRANCH}"

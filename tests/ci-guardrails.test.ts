@@ -194,8 +194,55 @@ describe('ci-guardrails edge cases & CLI', () => {
       'const F = Function;',
       "document['createElement']('script')",
       'document["createElement"]("script")',
+      'fetch?.call(globalThis, "https://evil.com")',
+      'fetch?.apply(globalThis, ["https://evil.com"])',
+      'fetch?.bind(globalThis)("https://evil.com")',
+      'fetch?.("https://evil.com")',
+      'window?.fetch("https://evil.com")',
+      'eval?.call(globalThis, "1+1")',
+      'eval?.apply(globalThis, ["1+1"])',
+      'window?.eval("1+1")',
+      'Function?.call(null, "return 1")()',
+      'Function?.apply(null, ["return 1"])()',
+      'Function?.bind(null)("return 1")()',
+      'window?.Function("return 1")()',
+      'document?.createElement("script")',
     ];
     for (const snippet of extraBad) {
+      const res = scanToolSourceSecurity([{ path: 'src/tools/bad/index.tsx', content: snippet }]);
+      expect(res.ok, `Expected violation for: ${snippet}`).toBe(false);
+      expect(res.violations.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('allows TypeScript type annotations referencing Function while still blocking runtime Function aliases', () => {
+    const typeOnlyClean = scanToolSourceSecurity([
+      {
+        path: 'src/tools/safe/types.ts',
+        content: [
+          'type Fn = Function;',
+          'export type Callback = Function | null;',
+          'export type GenericBox<T = Function> = { handler: T };',
+          'export interface Runner<T = Function> { run: T; }',
+          'export function invoke<T = Function>(cb: T): T { return cb; }',
+          'const handler: Function = () => {};',
+          'export type MultilineAlias =',
+          '  Function;',
+          'export { handler };',
+        ].join('\n'),
+      },
+    ]);
+    expect(typeOnlyClean).toEqual({ ok: true, violations: [] });
+
+    const runtimeAliases = [
+      'const F = Function;',
+      'let F = Function;',
+      'type Fn = Function; const F = Function;',
+      'type Fn = Function\nconst F = Function;',
+      'function wrap(cb = Function) { return cb; }',
+      'const fn = () => { return Function; };',
+    ];
+    for (const snippet of runtimeAliases) {
       const res = scanToolSourceSecurity([{ path: 'src/tools/bad/index.tsx', content: snippet }]);
       expect(res.ok, `Expected violation for: ${snippet}`).toBe(false);
       expect(res.violations.length).toBeGreaterThan(0);

@@ -26,7 +26,7 @@ Verify the working tree is clean (`git status --short`). If `data/runs/${TODAY}.
 Query the public GitHub REST API directly from `origin` (do NOT depend on `gh` CLI authentication; note that `needs-human-review` PRs are excluded from this cap):
 
 ```bash
-REPO_PATH="$(node -e "const u=require('node:child_process').execSync('git remote get-url origin',{encoding:'utf8'}).trim();const m=u.match(/github\.com[:/]([^/]+\/[^/.]+?)(?:\.git)?$/);if(!m)process.exit(1);console.log(m[1])")"
+REPO_PATH="$(node -e "const u=require('node:child_process').execSync('git remote get-url origin',{encoding:'utf8'}).trim();const m=u.match(/github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?$/);if(!m)process.exit(1);console.log(m[1])")"
 
 node -e "
   const repo = process.argv[1];
@@ -148,7 +148,6 @@ Choose a clean lowercase kebab-case `<slug>` (`^[a-z0-9]+(?:-[a-z0-9]+)*$`) not 
    - Valid `https://` `source_url` and `source_platform` (`hackernews` | `reddit` | `github` | `web`)
    - Exact `rubric_breakdown` sum equal to `ideation_score`
    - Tailored, non-spammy English `launch_drafts` for `x`, `hn`, and `reddit`
-4. Optionally capture preview screenshots (`desktop.png` / `mobile.png`) into `public/previews/<slug>/` via `--screenshots-dir "public/previews/${slug}"` (never commit files from `.tmp/`).
 
 ---
 
@@ -163,6 +162,12 @@ npm run build
 npx tsx scripts/verify-tool.mjs "<slug>" --out ".tmp/${slug}-verify.json"
 ```
 
+Optionally, after `npm run build` completes, pass `--screenshots-dir "public/previews/${slug}"` to `scripts/verify-tool.mjs` if you want to capture preview screenshots (`desktop.png` / `mobile.png`) into `public/previews/<slug>/` (never commit files from `.tmp/`):
+
+```bash
+npx tsx scripts/verify-tool.mjs "<slug>" --out ".tmp/${slug}-verify.json" --screenshots-dir "public/previews/${slug}"
+```
+
 Inspect `.tmp/${slug}-verify.json` and confirm:
 - `hardGatesPassed === true`
 - `score >= 85` (fix any `axe` violations, horizontal overflow, bundle bloat, or sample interaction gaps until `score >= 85`, or cleanly `>= 70` if blocked solely by bundle size of an essential chart/parser library).
@@ -172,9 +177,9 @@ Then run the exact CI validation contract against your staged/changed files (rem
 ```bash
 CHANGED_FILES="$(
   {
-    git diff --name-only origin/main...HEAD 2>/dev/null || true
-    git diff --name-only --cached
-    git diff --name-only
+    git diff --no-renames --name-only origin/main...HEAD 2>/dev/null || true
+    git diff --no-renames --name-only --cached
+    git diff --no-renames --name-only
     git ls-files -o --exclude-standard
   } | awk 'NF && !seen[$0]++' | paste -sd, -
 )"

@@ -44,7 +44,7 @@ const SECURITY_RULES: SecurityRule[] = [
   {
     rule: 'forbidden-fetch',
     pattern:
-      /(?:\b(?:window|globalThis|self|top|parent|frames)\s*(?:\?\.)?\s*\.\s*fetch\b|\bfetch\s*(?:\?\.)?\s*(?:\.\s*(?:call|apply|bind)\b|\(|`)|\(\s*0\s*,\s*fetch\s*\)|\[\s*(['"`])fetch\1\s*\]|(?:=|\breturn)\s*fetch\b(?!\s*:)|\{[^}]*\bfetch\b[^}]*\}\s*=\s*(?:window|globalThis|self|top|parent|frames)\b)/g,
+      /(?:\b(?:window|globalThis|self|top|parent|frames)\s*(?:\?\.|\.)\s*fetch\b|\bfetch\s*(?:(?:\?\.|\.)\s*(?:call|apply|bind)\b|(?:\?\.)?\s*\(|\s*`)|\(\s*0\s*,\s*fetch\s*\)|\[\s*(['"`])fetch\1\s*\]|(?:=|\breturn)\s*fetch\b(?!\s*:)|\{[^}]*\bfetch\b[^}]*\}\s*=\s*(?:window|globalThis|self|top|parent|frames)\b)/g,
   },
   {
     rule: 'forbidden-xhr',
@@ -65,12 +65,12 @@ const SECURITY_RULES: SecurityRule[] = [
   {
     rule: 'forbidden-eval',
     pattern:
-      /(?:\beval\s*(?:\?\.)?\s*(?:\.\s*(?:call|apply|bind)\b|\(|`)|\(\s*0\s*,\s*eval\s*\)|\b(?:window|globalThis|self|top|parent|frames)\s*(?:\?\.)?\s*\.\s*eval\b|\[\s*(['"`])eval\1\s*\]|(?:=|\breturn)\s*eval\b(?!\s*:)|\{[^}]*\beval\b[^}]*\}\s*=\s*(?:window|globalThis|self|top|parent|frames)\b|\b(?:setTimeout|setInterval)\s*\(\s*(['"`]))/g,
+      /(?:\beval\s*(?:(?:\?\.|\.)\s*(?:call|apply|bind)\b|(?:\?\.)?\s*\(|\s*`)|\(\s*0\s*,\s*eval\s*\)|\b(?:window|globalThis|self|top|parent|frames)\s*(?:\?\.|\.)\s*eval\b|\[\s*(['"`])eval\1\s*\]|(?:=|\breturn)\s*eval\b(?!\s*:)|\{[^}]*\beval\b[^}]*\}\s*=\s*(?:window|globalThis|self|top|parent|frames)\b|\b(?:setTimeout|setInterval)\s*\(\s*(['"`]))/g,
   },
   {
     rule: 'forbidden-new-function',
     pattern:
-      /(?:\bnew\s+Function\b|(?:^|[^.\w$])Function\s*(?:\?\.)?\s*(?:\.\s*(?:call|apply|bind)\b|\(|`)|\(\s*0\s*,\s*Function\s*\)|\b(?:window|globalThis|self|top|parent|frames)\s*(?:\?\.)?\s*\.\s*Function\b|\]\s*\.\s*Function\b|\[\s*(['"`])Function\1\s*\]|(?:=|\breturn)\s*Function\b(?!\s*:)|\{[^}]*\bFunction\b[^}]*\}\s*=\s*(?:window|globalThis|self|top|parent|frames)\b)/gm,
+      /(?:\bnew\s+Function\b|(?:^|[^.\w$])Function\s*(?:(?:\?\.|\.)\s*(?:call|apply|bind)\b|(?:\?\.)?\s*\(|\s*`)|\(\s*0\s*,\s*Function\s*\)|\b(?:window|globalThis|self|top|parent|frames)\s*(?:\?\.|\.)\s*Function\b|\]\s*(?:\?\.|\.)\s*Function\b|\[\s*(['"`])Function\1\s*\]|(?:=|\breturn)\s*Function\b(?!\s*:)|\{[^}]*\bFunction\b[^}]*\}\s*=\s*(?:window|globalThis|self|top|parent|frames)\b)/gm,
   },
   {
     rule: 'forbidden-reflect-escape',
@@ -85,7 +85,7 @@ const SECURITY_RULES: SecurityRule[] = [
   {
     rule: 'forbidden-external-script',
     pattern:
-      /(?:<script\b[^>]*\bsrc\s*=|\bdocument\s*(?:\?\.)?\s*(?:\.\s*createElement|\[\s*(['"`])createElement\1\s*\])\s*\(\s*(['"`])script\2\s*\))/gi,
+      /(?:<script\b[^>]*\bsrc\s*=|\bdocument\s*(?:(?:\?\.|\.)\s*createElement|(?:\?\.)?\s*\[\s*(['"`])createElement\1\s*\])\s*\(\s*(['"`])script\2\s*\))/gi,
   },
 ];
 
@@ -171,6 +171,39 @@ export function validateChangedPaths(branchName: string, changedFiles: string[])
   return { ok: errors.length === 0, kind, errors };
 }
 
+function isTypeScriptFunctionTypeAnnotation(
+  content: string,
+  matchIndex: number,
+  matchText: string,
+): boolean {
+  if (!matchText.trimStart().startsWith('=')) {
+    return false;
+  }
+  const eqOffset = matchText.indexOf('=');
+  if (eqOffset < 0) {
+    return false;
+  }
+  const beforeEq = content.slice(0, matchIndex + eqOffset);
+  const lastLineStart = beforeEq.lastIndexOf('\n') + 1;
+  const linePrefix = beforeEq.slice(lastLineStart);
+  const stmtBreak = Math.max(
+    beforeEq.lastIndexOf(';'),
+    beforeEq.lastIndexOf('{'),
+    beforeEq.lastIndexOf('}'),
+  );
+  const stmtPrefix = beforeEq.slice(stmtBreak + 1);
+
+  const typeAliasPattern =
+    /^\s*(?:export\s+|declare\s+)?type\s+[A-Za-z_$][\w$]*(?:\s*<[^>;{}\n]*>)?\s*$/;
+  if (typeAliasPattern.test(linePrefix) || typeAliasPattern.test(stmtPrefix)) {
+    return true;
+  }
+
+  const genericDefaultPattern =
+    /(?:^|\n)\s*(?:export\s+|declare\s+)?(?:type|interface|class|function)\s+[A-Za-z_$][\w$]*\s*<[^;{}()<>]*$/;
+  return genericDefaultPattern.test(stmtPrefix);
+}
+
 /**
  * Scans tool source files for forbidden network, dynamic code execution, and external script primitives.
  * Plain `<a href="https://...">` provenance links are permitted.
@@ -184,6 +217,13 @@ export function scanToolSourceSecurity(
     for (const { rule, pattern } of SECURITY_RULES) {
       const regex = new RegExp(pattern.source, pattern.flags);
       for (const match of file.content.matchAll(regex)) {
+        if (
+          rule === 'forbidden-new-function' &&
+          typeof match.index === 'number' &&
+          isTypeScriptFunctionTypeAnnotation(file.content, match.index, match[0])
+        ) {
+          continue;
+        }
         violations.push({
           path: file.path,
           rule,
