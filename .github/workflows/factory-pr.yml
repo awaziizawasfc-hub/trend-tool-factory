@@ -170,11 +170,20 @@ jobs:
               .map((s) => s.trim())
               .filter(Boolean);
 
+            const isPlainObject = (val) =>
+              val !== null && typeof val === 'object' && !Array.isArray(val);
+            const asText = (val, fallback = '—') =>
+              typeof val === 'string' && val.trim().length > 0 ? val : fallback;
+            const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
             const decision = JSON.parse(fs.readFileSync('.tmp/ci-final.json', 'utf8'));
             let verifyReport = null;
             if (fs.existsSync('.tmp/verify.json')) {
               try {
-                verifyReport = JSON.parse(fs.readFileSync('.tmp/verify.json', 'utf8'));
+                const parsedVerify = JSON.parse(fs.readFileSync('.tmp/verify.json', 'utf8'));
+                if (isPlainObject(parsedVerify)) {
+                  verifyReport = parsedVerify;
+                }
               } catch {}
             }
 
@@ -183,7 +192,10 @@ jobs:
               const metaPath = path.join('data', 'tools', `${decision.slug}.json`);
               if (fs.existsSync(metaPath)) {
                 try {
-                  toolMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+                  const parsedMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+                  if (isPlainObject(parsedMeta)) {
+                    toolMeta = parsedMeta;
+                  }
                 } catch {}
               }
             }
@@ -222,20 +234,21 @@ jobs:
               }
             }
 
+            const safeMetaTitle = asText(toolMeta?.title, '');
             const prTitle =
               decision.kind === 'tool' && decision.slug
-                ? `feat(tool): ${toolMeta?.title || decision.slug} (${decision.slug})`
+                ? `feat(tool): ${safeMetaTitle || decision.slug} (${decision.slug})`
                 : decision.kind === 'log'
                   ? `chore(factory-log): ${branch.replace(/^factory-log\//, '')} automation log`
                   : `chore(factory): invalid factory branch ${branch}`;
 
             const lines = [];
             if (decision.kind === 'tool' && toolMeta) {
-              lines.push(`## ${toolMeta.title}`);
+              lines.push(`## ${asText(toolMeta.title, decision.slug || 'Tool PR')}`);
               lines.push('');
-              lines.push(toolMeta.summary);
+              lines.push(asText(toolMeta.summary, '_No summary provided._'));
               lines.push('');
-              lines.push(`- **Slug:** \`${toolMeta.slug}\` | **Category:** \`${toolMeta.category}\``);
+              lines.push(`- **Slug:** \`${asText(toolMeta.slug, decision.slug || 'unknown')}\` | **Category:** \`${asText(toolMeta.category, 'unknown')}\``);
               lines.push(`- **Release Mode:** ${autoMergeEnabled ? 'Phase B (`AUTO_MERGE_ENABLED=true`)' : 'Phase A (`AUTO_MERGE_ENABLED=false`)'}`);
               lines.push(`- **Decision:** \`${decision.action}\`${decision.label ? ` (\`${decision.label}\`)` : ''} — ${decision.reason}`);
               lines.push('');
@@ -243,25 +256,35 @@ jobs:
               lines.push('');
               lines.push(`| Metric | Score | Breakdown |`);
               lines.push(`| --- | --- | --- |`);
-              const rb = toolMeta.rubric_breakdown;
-              lines.push(
-                `| \`ideation_score\` | **${decision.ideationScore ?? toolMeta.ideation_score}/100** | pain ${rb.real_pain}/25, client ${rb.client_fit}/20, unique ${rb.uniqueness}/20, seo ${rb.shareability_seo}/20, biz ${rb.monetization}/15 |`,
-              );
+              const rb = isPlainObject(toolMeta.rubric_breakdown) ? toolMeta.rubric_breakdown : null;
+              const ideationScoreVal =
+                decision.ideationScore ??
+                (typeof toolMeta.ideation_score === 'number' ? toolMeta.ideation_score : '—');
+              const rbSummary = rb
+                ? `pain ${rb.real_pain ?? '—'}/25, client ${rb.client_fit ?? '—'}/20, unique ${rb.uniqueness ?? '—'}/20, seo ${rb.shareability_seo ?? '—'}/20, biz ${rb.monetization ?? '—'}/15`
+                : 'invalid or missing rubric_breakdown';
+              lines.push(`| \`ideation_score\` | **${ideationScoreVal}/100** | ${rbSummary} |`);
               if (verifyReport) {
-                const qb = verifyReport.breakdown;
-                lines.push(
-                  `| \`ci_quality_score\` | **${verifyReport.score}/100** | a11y ${qb.a11y}/30, layout ${qb.layout}/20, bundle ${qb.bundle}/20, interactive ${qb.interactivity}/15, seo ${qb.seo}/15 |`,
-                );
-                lines.push(`| Hard Gates | **${decision.hardGatesPassed ? 'PASS' : 'FAIL'}** | consoleErrors=${verifyReport.metrics.consoleErrors}, pageErrors=${verifyReport.metrics.pageErrors}, bundle=${verifyReport.metrics.toolBundleBytes}B |`);
+                const qb = isPlainObject(verifyReport.breakdown) ? verifyReport.breakdown : null;
+                const vm = isPlainObject(verifyReport.metrics) ? verifyReport.metrics : null;
+                const ciScoreVal = typeof verifyReport.score === 'number' ? verifyReport.score : '—';
+                const qbSummary = qb
+                  ? `a11y ${qb.a11y ?? '—'}/30, layout ${qb.layout ?? '—'}/20, bundle ${qb.bundle ?? '—'}/20, interactive ${qb.interactivity ?? '—'}/15, seo ${qb.seo ?? '—'}/15`
+                  : 'breakdown unavailable';
+                const vmSummary = vm
+                  ? `consoleErrors=${vm.consoleErrors ?? '—'}, pageErrors=${vm.pageErrors ?? '—'}, bundle=${vm.toolBundleBytes ?? '—'}B`
+                  : 'metrics unavailable';
+                lines.push(`| \`ci_quality_score\` | **${ciScoreVal}/100** | ${qbSummary} |`);
+                lines.push(`| Hard Gates | **${decision.hardGatesPassed ? 'PASS' : 'FAIL'}** | ${vmSummary} |`);
               } else {
                 lines.push(`| Hard Gates | **${decision.hardGatesPassed ? 'PASS' : 'FAIL'}** | — |`);
               }
               lines.push('');
               lines.push('### Problem Provenance');
               lines.push('');
-              lines.push(`- **Source (${toolMeta.source_platform}):** ${toolMeta.source_url}`);
-              lines.push(`- **Problem Summary:** ${toolMeta.problem_summary}`);
-              lines.push(`- **Why Selected:** ${toolMeta.why_selected}`);
+              lines.push(`- **Source (${asText(toolMeta.source_platform, 'unknown')}):** ${asText(toolMeta.source_url)}`);
+              lines.push(`- **Problem Summary:** ${asText(toolMeta.problem_summary)}`);
+              lines.push(`- **Why Selected:** ${asText(toolMeta.why_selected)}`);
               lines.push('');
               lines.push('### Cloudflare Pages Preview');
               lines.push('');
@@ -269,19 +292,20 @@ jobs:
               lines.push('');
               lines.push('### Copy-Paste Launch Drafts');
               lines.push('');
+              const drafts = isPlainObject(toolMeta.launch_drafts) ? toolMeta.launch_drafts : null;
               lines.push('**X / Twitter**');
               lines.push('~~~text');
-              lines.push(toolMeta.launch_drafts.x);
+              lines.push(asText(drafts?.x));
               lines.push('~~~');
               lines.push('');
               lines.push('**Hacker News (Show HN)**');
               lines.push('~~~text');
-              lines.push(toolMeta.launch_drafts.hn);
+              lines.push(asText(drafts?.hn));
               lines.push('~~~');
               lines.push('');
               lines.push('**Reddit**');
               lines.push('~~~text');
-              lines.push(toolMeta.launch_drafts.reddit);
+              lines.push(asText(drafts?.reddit));
               lines.push('~~~');
             } else {
               lines.push(`## Factory Run Summary (\`${branch}\`)`);
@@ -404,22 +428,62 @@ jobs:
             }
 
             if (decision.action === 'auto-merge') {
-              try {
-                await github.rest.pulls.merge({
-                  owner,
-                  repo,
-                  pull_number: pr.number,
-                  merge_method: 'squash',
-                  commit_title: `${prTitle} (#${pr.number})`,
-                });
-              } catch (mergeErr) {
+              const MAX_MERGE_ATTEMPTS = 5;
+              let mergeErr = null;
+              let merged = false;
+
+              for (let attempt = 1; attempt <= MAX_MERGE_ATTEMPTS; attempt += 1) {
+                try {
+                  await github.rest.pulls.merge({
+                    owner,
+                    repo,
+                    pull_number: pr.number,
+                    merge_method: 'squash',
+                    commit_title: `${prTitle} (#${pr.number})`,
+                  });
+                  merged = true;
+                  break;
+                } catch (err) {
+                  mergeErr = err;
+                  const status = err?.status;
+                  const isTransient = status === 405 || status === 409;
+                  if (!isTransient || attempt === MAX_MERGE_ATTEMPTS) {
+                    break;
+                  }
+
+                  try {
+                    const { data: prState } = await github.rest.pulls.get({
+                      owner,
+                      repo,
+                      pull_number: pr.number,
+                    });
+                    if (status === 409 || prState?.mergeable_state === 'behind') {
+                      try {
+                        await github.rest.pulls.updateBranch({
+                          owner,
+                          repo,
+                          pull_number: pr.number,
+                        });
+                      } catch (updateErr) {
+                        core.info(`updateBranch skipped on attempt ${attempt}: ${updateErr.message}`);
+                      }
+                    }
+                  } catch (inspectErr) {
+                    core.info(`Failed to inspect PR #${pr.number} before retry: ${inspectErr.message}`);
+                  }
+
+                  await sleep(2000 * attempt);
+                }
+              }
+
+              if (!merged) {
                 await github.rest.issues.createComment({
                   owner,
                   repo,
                   issue_number: pr.number,
-                  body: `Auto-merge failed: ${mergeErr.message}\n\nVerify \`Settings -> Actions -> General -> Workflow permissions\` and ensure \`main\` branch protection allows GitHub Actions to merge.\nWorkflow Run: ${runUrl}`,
+                  body: `Auto-merge failed: ${mergeErr?.message || 'Unknown error'}\n\nVerify \`Settings -> Actions -> General -> Workflow permissions\` and ensure \`main\` branch protection allows GitHub Actions to merge.\nWorkflow Run: ${runUrl}`,
                 });
-                core.setFailed(`Auto-merge failed: ${mergeErr.message}`);
+                core.setFailed(`Auto-merge failed: ${mergeErr?.message || 'Unknown error'}`);
                 return;
               }
 

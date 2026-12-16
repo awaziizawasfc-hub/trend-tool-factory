@@ -1,4 +1,4 @@
 {
-  "install": "if [ -s \"$HOME/.nvm/nvm.sh\" ]; then . \"$HOME/.nvm/nvm.sh\" --no-use && (nvm use 24 || nvm install 24); fi && node -e \"const v=process.versions.node.split('.').map(Number);if(v[0]<22||(v[0]===22&&(v[1]<23||(v[1]===23&&v[2]<4)))){console.error('Node 24 LTS (>=22.23.4) required, found '+process.version);process.exit(1)}\" && npm ci && npx playwright install chromium",
+  "install": "if [ -s \"$HOME/.nvm/nvm.sh\" ]; then . \"$HOME/.nvm/nvm.sh\" --no-use && { nvm use 24 || nvm install 24; }; fi && node -e \"const v=process.versions.node.split('.').map(Number);if(v[0]<22||(v[0]===22&&(v[1]<23||(v[1]===23&&v[2]<4)))){console.error('Node 24 LTS (>=22.23.4) required, found '+process.version);process.exit(1)}\" && npm ci && npx playwright install chromium",
   "terminals": []
 }
