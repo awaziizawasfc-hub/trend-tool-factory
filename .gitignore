@@ -4,3 +4,4 @@ dist/
 .tmp/
 playwright-report/
 .superpowers/
+debug.log

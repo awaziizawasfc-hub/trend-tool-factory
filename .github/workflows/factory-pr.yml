@@ -1,0 +1,435 @@
+name: Factory PR & Quality Gate
+
+on:
+  push:
+    branches:
+      - 'factory/**'
+      - 'factory-log/**'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: factory-pr-${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  validate-and-pr:
+    runs-on: ubuntu-latest
+    env:
+      BRANCH_NAME: ${{ github.ref_name }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      AUTO_MERGE_ENABLED: ${{ vars.AUTO_MERGE_ENABLED == 'true' && 'true' || 'false' }}
+
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node 24 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Compute changed files
+        id: changes
+        run: |
+          BASE_BRANCH="${DEFAULT_BRANCH:-main}"
+          if ! git rev-parse --verify "origin/${BASE_BRANCH}" >/dev/null 2>&1; then
+            git fetch origin "${BASE_BRANCH}"
+          fi
+          BASE_SHA="$(git merge-base "origin/${BASE_BRANCH}" HEAD 2>/dev/null || true)"
+          if [ -n "$BASE_SHA" ]; then
+            CHANGED_FILES="$(git diff --name-only "$BASE_SHA" HEAD | paste -sd, -)"
+          else
+            CHANGED_FILES="$(git diff-tree --no-commit-id --name-only -r HEAD | paste -sd, -)"
+          fi
+          {
+            echo "base_branch=${BASE_BRANCH}"
+            echo "changed_files=${CHANGED_FILES}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Run initial CI path, schema, and security validation
+        id: initial
+        env:
+          CHANGED_FILES: ${{ steps.changes.outputs.changed_files }}
+        run: |
+          mkdir -p .tmp
+          npx tsx scripts/ci-validate.mjs \
+            --branch "$BRANCH_NAME" \
+            --files "$CHANGED_FILES" \
+            --auto-merge "$AUTO_MERGE_ENABLED" > .tmp/ci-initial.json || true
+          cp .tmp/ci-initial.json .tmp/ci-final.json
+          node -e '
+            const fs = require("node:fs");
+            const data = JSON.parse(fs.readFileSync(".tmp/ci-initial.json", "utf8"));
+            const lines = [
+              `kind=${data.kind || "invalid"}`,
+              `slug=${data.slug || ""}`,
+              `initial_passed=${Boolean(data.hardGatesPassed)}`,
+            ];
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, lines.join("\n") + "\n");
+          '
+
+      - name: Install Playwright Chromium
+        if: steps.initial.outputs.kind == 'tool' && steps.initial.outputs.initial_passed == 'true'
+        run: npx playwright install chromium --with-deps
+
+      - name: Run tests, typecheck, and production build
+        id: tool_checks
+        if: steps.initial.outputs.kind == 'tool' && steps.initial.outputs.initial_passed == 'true'
+        run: |
+          set +e
+          FAILED_STEPS=()
+          npm test || FAILED_STEPS+=("npm test")
+          npm run typecheck || FAILED_STEPS+=("npm run typecheck")
+          npm run build || FAILED_STEPS+=("npm run build")
+          set -e
+          if [ ${#FAILED_STEPS[@]} -gt 0 ]; then
+            node -e '
+              const fs = require("node:fs");
+              const initial = JSON.parse(fs.readFileSync(".tmp/ci-initial.json", "utf8"));
+              const failed = process.argv.slice(1);
+              const payload = {
+                ok: false,
+                kind: initial.kind || "tool",
+                slug: initial.slug,
+                hardGatesPassed: false,
+                ...(initial.ideationScore !== undefined ? { ideationScore: initial.ideationScore } : {}),
+                action: "fail",
+                label: "ci-failed",
+                reason: "Hard gates failed during CI test, typecheck, or build",
+                errors: failed.map((cmd) => `Command failed: ${cmd}`),
+                violations: initial.violations || [],
+              };
+              fs.writeFileSync(".tmp/ci-final.json", JSON.stringify(payload, null, 2) + "\n");
+            ' "${FAILED_STEPS[@]}"
+            echo "build_ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build_ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verify built tool with Playwright + axe-core and finalize decision
+        if: steps.initial.outputs.kind == 'tool' && steps.initial.outputs.initial_passed == 'true' && steps.tool_checks.outputs.build_ok == 'true'
+        env:
+          TOOL_SLUG: ${{ steps.initial.outputs.slug }}
+          CHANGED_FILES: ${{ steps.changes.outputs.changed_files }}
+        run: |
+          set +e
+          npx tsx scripts/verify-tool.mjs "$TOOL_SLUG" --out .tmp/verify.json
+          VERIFY_EXIT=$?
+          set -e
+          if [ -s .tmp/verify.json ]; then
+            npx tsx scripts/ci-validate.mjs \
+              --branch "$BRANCH_NAME" \
+              --files "$CHANGED_FILES" \
+              --quality-report .tmp/verify.json \
+              --auto-merge "$AUTO_MERGE_ENABLED" > .tmp/ci-final.json || true
+          else
+            node -e '
+              const fs = require("node:fs");
+              const initial = JSON.parse(fs.readFileSync(".tmp/ci-initial.json", "utf8"));
+              const payload = {
+                ok: false,
+                kind: "tool",
+                slug: process.argv[1],
+                hardGatesPassed: false,
+                ...(initial.ideationScore !== undefined ? { ideationScore: initial.ideationScore } : {}),
+                action: "fail",
+                label: "ci-failed",
+                reason: "Playwright verification script crashed without output",
+                errors: [`verify-tool.mjs exited with code ${process.argv[2]} and wrote no report`],
+                violations: [],
+              };
+              fs.writeFileSync(".tmp/ci-final.json", JSON.stringify(payload, null, 2) + "\n");
+            ' "$TOOL_SLUG" "$VERIFY_EXIT"
+          fi
+
+      - name: Create or update PR, apply labels, and execute Phase A/B release action
+        uses: actions/github-script@v7
+        env:
+          BASE_BRANCH: ${{ steps.changes.outputs.base_branch }}
+          CHANGED_FILES: ${{ steps.changes.outputs.changed_files }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const path = require('node:path');
+
+            const { owner, repo } = context.repo;
+            const branch = process.env.BRANCH_NAME;
+            const baseBranch = process.env.BASE_BRANCH || 'main';
+            const autoMergeEnabled = process.env.AUTO_MERGE_ENABLED === 'true';
+            const changedFiles = (process.env.CHANGED_FILES || '')
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean);
+
+            const decision = JSON.parse(fs.readFileSync('.tmp/ci-final.json', 'utf8'));
+            let verifyReport = null;
+            if (fs.existsSync('.tmp/verify.json')) {
+              try {
+                verifyReport = JSON.parse(fs.readFileSync('.tmp/verify.json', 'utf8'));
+              } catch {}
+            }
+
+            let toolMeta = null;
+            if (decision.kind === 'tool' && decision.slug) {
+              const metaPath = path.join('data', 'tools', `${decision.slug}.json`);
+              if (fs.existsSync(metaPath)) {
+                try {
+                  toolMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+                } catch {}
+              }
+            }
+
+            const FACTORY_LABELS = [
+              {
+                name: 'ready-for-review',
+                color: '0e8a16',
+                description: 'Passed hard gates in Phase A; ready for 1-click human merge',
+              },
+              {
+                name: 'needs-human-review',
+                color: 'fbca04',
+                description: 'Phase B middle band requiring human review (auto-closes after 7 days)',
+              },
+              {
+                name: 'ci-failed',
+                color: 'd93f0b',
+                description: 'Failed factory hard gates, security scan, or quality minimum',
+              },
+            ];
+
+            for (const labelDef of FACTORY_LABELS) {
+              try {
+                await github.rest.issues.getLabel({ owner, repo, name: labelDef.name });
+              } catch (err) {
+                if (err.status === 404) {
+                  try {
+                    await github.rest.issues.createLabel({ owner, repo, ...labelDef });
+                  } catch (createErr) {
+                    if (createErr.status !== 422) throw createErr;
+                  }
+                } else {
+                  throw err;
+                }
+              }
+            }
+
+            const prTitle =
+              decision.kind === 'tool' && decision.slug
+                ? `feat(tool): ${toolMeta?.title || decision.slug} (${decision.slug})`
+                : decision.kind === 'log'
+                  ? `chore(factory-log): ${branch.replace(/^factory-log\//, '')} automation log`
+                  : `chore(factory): invalid factory branch ${branch}`;
+
+            const lines = [];
+            if (decision.kind === 'tool' && toolMeta) {
+              lines.push(`## ${toolMeta.title}`);
+              lines.push('');
+              lines.push(toolMeta.summary);
+              lines.push('');
+              lines.push(`- **Slug:** \`${toolMeta.slug}\` | **Category:** \`${toolMeta.category}\``);
+              lines.push(`- **Release Mode:** ${autoMergeEnabled ? 'Phase B (`AUTO_MERGE_ENABLED=true`)' : 'Phase A (`AUTO_MERGE_ENABLED=false`)'}`);
+              lines.push(`- **Decision:** \`${decision.action}\`${decision.label ? ` (\`${decision.label}\`)` : ''} — ${decision.reason}`);
+              lines.push('');
+              lines.push('### Quality & Ideation Scores');
+              lines.push('');
+              lines.push(`| Metric | Score | Breakdown |`);
+              lines.push(`| --- | --- | --- |`);
+              const rb = toolMeta.rubric_breakdown;
+              lines.push(
+                `| \`ideation_score\` | **${decision.ideationScore ?? toolMeta.ideation_score}/100** | pain ${rb.real_pain}/25, client ${rb.client_fit}/20, unique ${rb.uniqueness}/20, seo ${rb.shareability_seo}/20, biz ${rb.monetization}/15 |`,
+              );
+              if (verifyReport) {
+                const qb = verifyReport.breakdown;
+                lines.push(
+                  `| \`ci_quality_score\` | **${verifyReport.score}/100** | a11y ${qb.a11y}/30, layout ${qb.layout}/20, bundle ${qb.bundle}/20, interactive ${qb.interactivity}/15, seo ${qb.seo}/15 |`,
+                );
+                lines.push(`| Hard Gates | **${decision.hardGatesPassed ? 'PASS' : 'FAIL'}** | consoleErrors=${verifyReport.metrics.consoleErrors}, pageErrors=${verifyReport.metrics.pageErrors}, bundle=${verifyReport.metrics.toolBundleBytes}B |`);
+              } else {
+                lines.push(`| Hard Gates | **${decision.hardGatesPassed ? 'PASS' : 'FAIL'}** | — |`);
+              }
+              lines.push('');
+              lines.push('### Problem Provenance');
+              lines.push('');
+              lines.push(`- **Source (${toolMeta.source_platform}):** ${toolMeta.source_url}`);
+              lines.push(`- **Problem Summary:** ${toolMeta.problem_summary}`);
+              lines.push(`- **Why Selected:** ${toolMeta.why_selected}`);
+              lines.push('');
+              lines.push('### Cloudflare Pages Preview');
+              lines.push('');
+              lines.push('> Once Cloudflare Pages Git integration is connected, inspect the automated Cloudflare Pages preview deployment link in the **Checks / Deployments** section on this PR before merging.');
+              lines.push('');
+              lines.push('### Copy-Paste Launch Drafts');
+              lines.push('');
+              lines.push('**X / Twitter**');
+              lines.push('~~~text');
+              lines.push(toolMeta.launch_drafts.x);
+              lines.push('~~~');
+              lines.push('');
+              lines.push('**Hacker News (Show HN)**');
+              lines.push('~~~text');
+              lines.push(toolMeta.launch_drafts.hn);
+              lines.push('~~~');
+              lines.push('');
+              lines.push('**Reddit**');
+              lines.push('~~~text');
+              lines.push(toolMeta.launch_drafts.reddit);
+              lines.push('~~~');
+            } else {
+              lines.push(`## Factory Run Summary (\`${branch}\`)`);
+              lines.push('');
+              lines.push(`- **Kind:** \`${decision.kind}\``);
+              lines.push(`- **Hard Gates:** ${decision.hardGatesPassed ? 'PASS' : 'FAIL'}`);
+              lines.push(`- **Decision:** \`${decision.action}\`${decision.label ? ` (\`${decision.label}\`)` : ''} — ${decision.reason}`);
+              lines.push(`- **Changed Files (${changedFiles.length}):** ${changedFiles.map((f) => `\`${f}\``).join(', ') || 'none'}`);
+            }
+
+            if (Array.isArray(decision.errors) && decision.errors.length > 0) {
+              lines.push('');
+              lines.push('### Gate Errors');
+              for (const errMsg of decision.errors) {
+                lines.push(`- ${errMsg}`);
+              }
+            }
+
+            if (Array.isArray(decision.violations) && decision.violations.length > 0) {
+              lines.push('');
+              lines.push('### Security Violations');
+              for (const v of decision.violations) {
+                lines.push(`- \`${v.path}\` [${v.rule}]: \`${v.match}\``);
+              }
+            }
+
+            const prBody = lines.join('\n');
+
+            const { data: openPrs } = await github.rest.pulls.list({
+              owner,
+              repo,
+              state: 'open',
+              head: `${owner}:${branch}`,
+              base: baseBranch,
+            });
+
+            let pr = openPrs[0];
+            if (pr) {
+              const updated = await github.rest.pulls.update({
+                owner,
+                repo,
+                pull_number: pr.number,
+                title: prTitle,
+                body: prBody,
+              });
+              pr = updated.data;
+            } else {
+              const created = await github.rest.pulls.create({
+                owner,
+                repo,
+                title: prTitle,
+                head: branch,
+                base: baseBranch,
+                body: prBody,
+              });
+              pr = created.data;
+            }
+
+            const managedLabelNames = new Set(FACTORY_LABELS.map((l) => l.name));
+            const currentLabels = (pr.labels || []).map((l) => l.name);
+            for (const existingLabel of currentLabels) {
+              if (managedLabelNames.has(existingLabel) && existingLabel !== decision.label) {
+                try {
+                  await github.rest.issues.removeLabel({
+                    owner,
+                    repo,
+                    issue_number: pr.number,
+                    name: existingLabel,
+                  });
+                } catch (err) {
+                  if (err.status !== 404) throw err;
+                }
+              }
+            }
+
+            if (decision.label && !currentLabels.includes(decision.label)) {
+              await github.rest.issues.addLabels({
+                owner,
+                repo,
+                issue_number: pr.number,
+                labels: [decision.label],
+              });
+            }
+
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+
+            if (!decision.ok || decision.action === 'fail') {
+              const commentLines = [
+                `### Factory CI Gate Failed (\`${decision.label || 'ci-failed'}\`)`,
+                '',
+                `**Reason:** ${decision.reason}`,
+                `**Workflow Run:** ${runUrl}`,
+              ];
+              if (Array.isArray(decision.errors) && decision.errors.length > 0) {
+                commentLines.push('', '**Errors:**');
+                for (const errMsg of decision.errors) {
+                  commentLines.push(`- ${errMsg}`);
+                }
+              }
+              if (Array.isArray(decision.violations) && decision.violations.length > 0) {
+                commentLines.push('', '**Security Violations:**');
+                for (const v of decision.violations) {
+                  commentLines.push(`- \`${v.path}\` [${v.rule}]: \`${v.match}\``);
+                }
+              }
+              if (verifyReport?.failures?.length) {
+                commentLines.push('', '**Playwright Verification Failures:**');
+                for (const failure of verifyReport.failures) {
+                  commentLines.push(`- ${failure}`);
+                }
+              }
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: pr.number,
+                body: commentLines.join('\n'),
+              });
+              core.setFailed(decision.reason || 'Factory quality gate failed');
+              return;
+            }
+
+            if (decision.action === 'auto-merge') {
+              try {
+                await github.rest.pulls.merge({
+                  owner,
+                  repo,
+                  pull_number: pr.number,
+                  merge_method: 'squash',
+                  commit_title: `${prTitle} (#${pr.number})`,
+                });
+              } catch (mergeErr) {
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number: pr.number,
+                  body: `Auto-merge failed: ${mergeErr.message}\n\nVerify \`Settings -> Actions -> General -> Workflow permissions\` and ensure \`main\` branch protection allows GitHub Actions to merge.\nWorkflow Run: ${runUrl}`,
+                });
+                core.setFailed(`Auto-merge failed: ${mergeErr.message}`);
+                return;
+              }
+
+              try {
+                await github.rest.git.deleteRef({
+                  owner,
+                  repo,
+                  ref: `heads/${branch}`,
+                });
+              } catch (delErr) {
+                core.info(`Skipping branch deletion for ${branch}: ${delErr.message}`);
+              }
+            }

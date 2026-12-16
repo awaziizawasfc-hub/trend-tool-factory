@@ -1,0 +1,203 @@
+---
+name: factory-cycle
+description: Execute one unattended daily Trend-to-Tool Factory cycle in Antigravity Web Remote Agents (sync main, check open ready-for-review PR cap, collect & score trends, build and verify one 100% client-side micro-tool or log skipped/rejected status, and push branch).
+---
+
+# Daily Factory Cycle SOP
+
+Execute this deterministic sequence once per scheduled run. Obey every rule in `AGENTS.md` without exception. Never push directly to `main`, never require local-only MCPs or `gh` CLI auth, and never commit `.tmp/`, `dist/`, or `debug.log`.
+
+---
+
+## Step 1: Sync `main` and Compute UTC Run Date
+
+```bash
+git checkout main
+git pull origin main
+TODAY="$(date -u +%Y-%m-%d)"
+```
+
+Verify the working tree is clean (`git status --short`). If `data/runs/${TODAY}.json` already exists on `main`, check whether today's cycle already completed and exit cleanly unless explicitly instructed to run an extra cycle.
+
+---
+
+## Step 2: Check Open `ready-for-review` PR Cap (`>= 3`)
+
+Query the public GitHub REST API directly from `origin` (do NOT depend on `gh` CLI authentication; note that `needs-human-review` PRs are excluded from this cap):
+
+```bash
+REPO_PATH="$(node -e "const u=require('node:child_process').execSync('git remote get-url origin',{encoding:'utf8'}).trim();const m=u.match(/github\.com[:/]([^/]+\/[^/.]+?)(?:\.git)?$/);if(!m)process.exit(1);console.log(m[1])")"
+
+node -e "
+  const repo = process.argv[1];
+  const today = process.argv[2];
+  const res = await fetch('https://api.github.com/repos/' + repo + '/pulls?state=open&per_page=100', {
+    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'trend-tool-factory' }
+  });
+  if (!res.ok) throw new Error('GitHub API HTTP ' + res.status);
+  const prs = await res.json();
+  const readyCount = prs.filter(pr => Array.isArray(pr.labels) && pr.labels.some(l => l.name === 'ready-for-review')).length;
+  const todayOpen = prs.filter(pr => pr.head?.ref?.startsWith('factory/' + today + '-') || pr.head?.ref === 'factory-log/' + today).map(pr => pr.head.ref);
+  console.log(JSON.stringify({ readyCount, todayOpen }));
+" "$REPO_PATH" "$TODAY"
+```
+
+- If `todayOpen` is non-empty, exit cleanly without creating a duplicate PR for the same UTC day.
+- If `readyCount >= 3`:
+  1. Create the log branch: `git checkout -b "factory-log/${TODAY}"`
+  2. Write `data/runs/${TODAY}.json` matching `RunLogSchema`:
+     ```json
+     {
+       "date": "YYYY-MM-DD",
+       "status": "skipped",
+       "reason": "open-pr-cap-reached",
+       "candidates_evaluated": 0,
+       "created_at": "YYYY-MM-DDTHH:MM:SSZ"
+     }
+     ```
+  3. Validate:
+     ```bash
+     npx tsx scripts/ci-validate.mjs --branch "factory-log/${TODAY}" --files "data/runs/${TODAY}.json"
+     ```
+  4. Commit and push:
+     ```bash
+     git add "data/runs/${TODAY}.json"
+     git commit -m "chore(factory): skip ${TODAY} run (open-pr-cap-reached)"
+     git push origin "factory-log/${TODAY}"
+     ```
+  5. Stop here.
+
+---
+
+## Step 3: Collect & Deduplicate Trend Candidates
+
+Run the free trend collector script:
+
+```bash
+npx tsx scripts/collect-trends.mjs --out .tmp/trend-candidates.json
+```
+
+Inspect `.tmp/trend-candidates.json` (`count`, `warnings`, `candidates`). The script already deduplicates against `data/tools/*.json` and `data/rejected/*.json` and filters banned topics.
+
+- If `count < 5` or `warnings` indicates upstream rate-limiting/errors (e.g., Reddit HTTP 429), supplement with the Remote Agent's built-in web search for recent English developer/productivity pain points on Hacker News, Reddit (`r/webdev`, `r/SideProject`, `r/productivity`, `r/LocalLLaMA`, `r/excel`, `r/selfhosted`), or GitHub Discussions/Issues.
+- Cross-check any web-searched candidate manually against `data/tools/*.json`, `data/rejected/*.json`, and `AGENTS.md` Section 7 bans before scoring.
+
+---
+
+## Step 4: Score Top 5 Candidates (`ideation_score` Rubric)
+
+Evaluate up to the top 5 distinct, non-banned candidates using the 100-point ideation rubric:
+
+| Dimension | Max | Criteria |
+| --- | ---: | --- |
+| `real_pain` | 25 | Concrete, recurring pain point backed by authentic discussion (`source_url`) |
+| `client_fit` | 20 | Solvable 100% offline in the browser with zero external requests or keys |
+| `uniqueness` | 20 | Clear differentiation vs existing `data/tools/*.json` and generic wrappers |
+| `shareability_seo` | 20 | High search intent, shareable compressed URL state/export, HN/Reddit fit |
+| `monetization` | 15 | Strong organic utility pull for sponsors, Pro upgrades, or workflow traffic |
+
+Ensure `ideation_score === real_pain + client_fit + uniqueness + shareability_seo + monetization`.
+
+### Gate: Reject if Top Score `< 75`
+
+If the highest-scoring valid candidate has `ideation_score < 75`:
+1. `git checkout -b "factory-log/${TODAY}"`
+2. Write `data/rejected/${TODAY}-<slug>.json` matching `RejectedTopicSchema`:
+   ```json
+   {
+     "id": "YYYY-MM-DD-<slug>",
+     "topic": "<candidate title>",
+     "source_url": "https://...",
+     "reason": "Ideation score <score>/100 below 75 threshold: <short rationale>",
+     "rejected_at": "YYYY-MM-DDTHH:MM:SSZ",
+     "keywords": ["keyword-one", "keyword-two"]
+   }
+   ```
+3. Write `data/runs/${TODAY}.json` (`status: "rejected"`, `reason`, `candidates_evaluated`, `created_at`).
+4. Validate:
+   ```bash
+   npx tsx scripts/ci-validate.mjs --branch "factory-log/${TODAY}" --files "data/rejected/${TODAY}-<slug>.json,data/runs/${TODAY}.json"
+   ```
+5. Commit ONLY those `.json` files and push:
+   ```bash
+   git add "data/rejected/${TODAY}-<slug>.json" "data/runs/${TODAY}.json"
+   git commit -m "chore(factory): log rejected candidate for ${TODAY}"
+   git push origin "factory-log/${TODAY}"
+   ```
+6. Stop here.
+
+*(Note: Score `75-79` still builds and opens a PR; under Phase B it receives `needs-human-review`, while `>= 80` combined with `ci_quality_score >= 85` auto-merges.)*
+
+---
+
+## Step 5: Implement Tool & Metadata on `factory/YYYY-MM-DD-<slug>`
+
+Choose a clean lowercase kebab-case `<slug>` (`^[a-z0-9]+(?:-[a-z0-9]+)*$`) not present in `data/tools/`.
+
+1. Create the feature branch:
+   ```bash
+   git checkout -b "factory/${TODAY}-<slug>"
+   ```
+2. Implement the tool inside `src/tools/<slug>/index.tsx` (plus optional modular helper files inside `src/tools/<slug>/`):
+   - Default-export the React component; do NOT modify `src/lib/tool-loader.ts`, `src/pages/**`, `src/layouts/**`, `src/components/**`, `package.json`, or `package-lock.json`.
+   - Enforce all `AGENTS.md` constraints: English-only UI, 100% offline (zero `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`, `eval`, `new Function`, external `<script>`, external fonts/CDNs), CSS custom properties from `src/styles/global.css`, accessible labels/headings, zero horizontal overflow on desktop & mobile, lean total page JS (`<= 300 KB`, ideally `<= 150 KB`).
+   - Expose visible, enabled `[data-testid="sample-btn"]` and visible `[data-testid="tool-output"]` whose text, HTML, or form control state measurably changes and becomes non-empty when clicking `[data-testid="sample-btn"]`.
+   - Use `lz-string` URL-hash share links and copy/download actions where helpful.
+3. Write `data/tools/<slug>.json` matching `ToolMetaSchema`:
+   - Valid `category` (`devtools` | `converters` | `analyzers` | `calculators` | `visualizers` | `ai-workflow`)
+   - Valid `https://` `source_url` and `source_platform` (`hackernews` | `reddit` | `github` | `web`)
+   - Exact `rubric_breakdown` sum equal to `ideation_score`
+   - Tailored, non-spammy English `launch_drafts` for `x`, `hn`, and `reddit`
+4. Optionally capture preview screenshots (`desktop.png` / `mobile.png`) into `public/previews/<slug>/` via `--screenshots-dir "public/previews/${slug}"` (never commit files from `.tmp/`).
+
+---
+
+## Step 6: Run Full Local Verification Gate (Fix Until Green)
+
+Run all verification commands and fix every warning/failure before committing:
+
+```bash
+npm test
+npm run typecheck
+npm run build
+npx tsx scripts/verify-tool.mjs "<slug>" --out ".tmp/${slug}-verify.json"
+```
+
+Inspect `.tmp/${slug}-verify.json` and confirm:
+- `hardGatesPassed === true`
+- `score >= 85` (fix any `axe` violations, horizontal overflow, bundle bloat, or sample interaction gaps until `score >= 85`, or cleanly `>= 70` if blocked solely by bundle size of an essential chart/parser library).
+
+Then run the exact CI validation contract against your staged/changed files (remember: ONLY `src/tools/<slug>/**`, `data/tools/<slug>.json`, and optional `public/previews/<slug>/**` are allowed on `factory/YYYY-MM-DD-<slug>` — do NOT write `data/runs/*.json` here):
+
+```bash
+CHANGED_FILES="$(
+  {
+    git diff --name-only origin/main...HEAD 2>/dev/null || true
+    git diff --name-only --cached
+    git diff --name-only
+    git ls-files -o --exclude-standard
+  } | awk 'NF && !seen[$0]++' | paste -sd, -
+)"
+npx tsx scripts/ci-validate.mjs \
+  --branch "factory/${TODAY}-${slug}" \
+  --files "$CHANGED_FILES" \
+  --quality-report ".tmp/${slug}-verify.json"
+```
+
+Confirm `ci-validate.mjs` exits `0` with `"ok": true`, `"hardGatesPassed": true`, `"errors": []`, and `"violations": []`.
+
+---
+
+## Step 7: Commit Allowed Files & Push
+
+1. Remove `.tmp/` and any stray `debug.log` so the workspace stays clean (never `git add` temporary artifacts).
+2. Double-check `git status` shows ONLY `src/tools/<slug>/**`, `data/tools/<slug>.json`, and optional `public/previews/<slug>/**`.
+3. Stage, commit, and push:
+   ```bash
+   git add "src/tools/${slug}" "data/tools/${slug}.json"
+   # If preview screenshots were intentionally generated:
+   # git add "public/previews/${slug}"
+   git commit -m "feat(tool): add ${slug}"
+   git push origin "factory/${TODAY}-${slug}"
+   ```
+4. Report the pushed branch, `ideation_score`, `ci_quality_score`, and `source_url` clearly in the session summary. GitHub Actions (`factory-pr.yml`) will open the PR, run independent verification, apply labels, and handle Phase A/B release routing.

@@ -1,0 +1,91 @@
+name: Factory Stale PR Cleanup
+
+on:
+  schedule:
+    - cron: '15 7 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  pull-requests: write
+  contents: write
+
+jobs:
+  cleanup-stale-reviews:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Close needs-human-review PRs untouched for 7+ days
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+            const nowMs = Date.now();
+
+            const openPrs = await github.paginate(github.rest.pulls.list, {
+              owner,
+              repo,
+              state: 'open',
+              per_page: 100,
+            });
+
+            let closedCount = 0;
+
+            for (const pr of openPrs) {
+              const hasNeedsHumanReview = (pr.labels || []).some(
+                (label) => label.name === 'needs-human-review',
+              );
+              if (!hasNeedsHumanReview) {
+                continue;
+              }
+
+              const updatedMs = Date.parse(pr.updated_at);
+              if (!Number.isFinite(updatedMs)) {
+                continue;
+              }
+
+              const ageMs = nowMs - updatedMs;
+              if (ageMs < SEVEN_DAYS_MS) {
+                continue;
+              }
+
+              const ageDays = Math.floor(ageMs / (24 * 60 * 60 * 1000));
+
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: pr.number,
+                body: [
+                  `Closing this \`needs-human-review\` PR automatically after **${ageDays} days** without review or updates (7-day stale cleanup policy).`,
+                  '',
+                  '- Phase B middle-band tools (`ideation_score` 75–79 or `ci_quality_score` 70–84) wait for human sign-off and are retired automatically after 7 days so stale branches never accumulate.',
+                  '- You can still reopen this PR manually if you want to review and merge it later.',
+                ].join('\n'),
+              });
+
+              await github.rest.pulls.update({
+                owner,
+                repo,
+                pull_number: pr.number,
+                state: 'closed',
+              });
+
+              if (
+                pr.head?.repo?.full_name === `${owner}/${repo}` &&
+                typeof pr.head?.ref === 'string' &&
+                pr.head.ref.startsWith('factory/')
+              ) {
+                try {
+                  await github.rest.git.deleteRef({
+                    owner,
+                    repo,
+                    ref: `heads/${pr.head.ref}`,
+                  });
+                } catch (err) {
+                  core.info(`Skipping branch delete for ${pr.head.ref}: ${err.message}`);
+                }
+              }
+
+              closedCount += 1;
+            }
+
+            core.info(`Stale review cleanup finished. Closed ${closedCount} PR(s).`);
