@@ -285,9 +285,24 @@ async function readQualityReport({ cwd, qualityReport, pathResult, errors }) {
       );
     }
 
-    const rawScore = report.score ?? report.ci_quality_score ?? report.ciQualityScore;
-    if (typeof rawScore !== 'number' || !Number.isFinite(rawScore)) {
-      throw new Error(`Invalid quality report "${qualityReport}": missing numeric score`);
+    const rawScore =
+      report.score !== undefined
+        ? report.score
+        : report.ci_quality_score !== undefined
+          ? report.ci_quality_score
+          : report.ciQualityScore;
+
+    if (rawScore === undefined) {
+      if (qualityHardGatesPassed) {
+        throw new Error(`Invalid quality report "${qualityReport}": missing numeric score`);
+      }
+      return { qualityHardGatesPassed: false, ciQualityScore: undefined };
+    }
+
+    if (typeof rawScore !== 'number' || !Number.isFinite(rawScore) || rawScore < 0 || rawScore > 100) {
+      throw new Error(
+        `Invalid quality report "${qualityReport}": score must be a finite number between 0 and 100`,
+      );
     }
 
     return { qualityHardGatesPassed, ciQualityScore: rawScore };

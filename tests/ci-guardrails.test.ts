@@ -138,16 +138,18 @@ describe('ci-guardrails edge cases & CLI', () => {
       {
         path: 'src/tools/safe/index.tsx',
         content: [
-          "import { useState } from 'react';",
+          "import React, { useState } from 'react';",
           "import { helper } from './helper';",
           'export default function Safe() {',
+          '  const [count] = useState(0);',
           '  const fetchedValue = helper();',
           '  const prefetch = true;',
+          '  const evalScore = 10;',
           '  const evaluate = (x: string) => x.trim();',
           '  setTimeout(() => evaluate("ok"), 100);',
           '  return (',
           '    <div>',
-          '      <p>No network fetch calls. {String(prefetch)} {fetchedValue} {evaluate("ok")}</p>',
+          '      <p>No network fetch calls. {count} {evalScore} {String(prefetch)} {fetchedValue} {evaluate("ok")}</p>',
           '      <a href="https://news.ycombinator.com" target="_blank" rel="noopener noreferrer">Source</a>',
           '    </div>',
           '  );',
@@ -178,6 +180,20 @@ describe('ci-guardrails edge cases & CLI', () => {
       'const { Function: DynFn } = globalThis;',
       'Reflect.get(window, "fetch")("https://evil.com")',
       'setTimeout("alert(1)", 0)',
+      'import React, { useState } from "https://cdn.example.com/react.js"',
+      'import { useState } from "react"; import "https://cdn.example.com/side.js"',
+      'import { a } from "react"; import React, { useState } from "https://cdn.example.com/react.js"',
+      '(0, fetch)("https://evil.com")',
+      'fetch.call(globalThis, "https://evil.com")',
+      'fetch.apply(globalThis, ["https://evil.com"])',
+      'fetch.bind(globalThis)("https://evil.com")',
+      'const e = eval;',
+      'eval`1+1`',
+      'eval.call(globalThis, "1+1")',
+      '(0, Function)("return 1")()',
+      'const F = Function;',
+      "document['createElement']('script')",
+      'document["createElement"]("script")',
     ];
     for (const snippet of extraBad) {
       const res = scanToolSourceSecurity([{ path: 'src/tools/bad/index.tsx', content: snippet }]);
@@ -374,6 +390,51 @@ describe('ci-guardrails edge cases & CLI', () => {
 
       expect(dupFail.status).not.toBe(0);
       expect(JSON.parse(dupFail.stdout)).toMatchObject({ ok: false, action: 'fail', label: 'ci-failed' });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
+
+  it('validates quality report score presence and 0..100 range cleanly in scripts/ci-validate.mjs', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'ci-val-qr-'));
+    try {
+      const slug = 'cron-human-lab';
+      mkdirSync(path.join(dir, 'src/tools', slug), { recursive: true });
+      mkdirSync(path.join(dir, 'data/tools'), { recursive: true });
+
+      writeFileSync(path.join(dir, 'src/tools', slug, 'index.tsx'), 'export default function Ok() { return null; }\n');
+      writeFileSync(path.join(dir, 'data/tools', `${slug}.json`), JSON.stringify(makeToolMeta(slug, 88)));
+
+      writeFileSync(path.join(dir, 'qr-fail-no-score.json'), JSON.stringify({ slug, hardGatesPassed: false, failures: ['Missing sample-btn'] }));
+      writeFileSync(path.join(dir, 'qr-fail-neg-score.json'), JSON.stringify({ slug, hardGatesPassed: false, score: -5 }));
+      writeFileSync(path.join(dir, 'qr-pass-high-score.json'), JSON.stringify({ slug, hardGatesPassed: true, score: 999 }));
+      writeFileSync(path.join(dir, 'qr-pass-no-score.json'), JSON.stringify({ slug, hardGatesPassed: true }));
+
+      const toolFiles = `src/tools/${slug}/index.tsx,data/tools/${slug}.json`;
+      const [failNoScore, failNegScore, passHighScore, passNoScore] = await Promise.all([
+        runCiValidate(['--branch', `factory/2026-12-16-${slug}`, '--files', toolFiles, '--quality-report', 'qr-fail-no-score.json', '--auto-merge', 'true'], dir),
+        runCiValidate(['--branch', `factory/2026-12-16-${slug}`, '--files', toolFiles, '--quality-report', 'qr-fail-neg-score.json', '--auto-merge', 'true'], dir),
+        runCiValidate(['--branch', `factory/2026-12-16-${slug}`, '--files', toolFiles, '--quality-report', 'qr-pass-high-score.json', '--auto-merge', 'true'], dir),
+        runCiValidate(['--branch', `factory/2026-12-16-${slug}`, '--files', toolFiles, '--quality-report', 'qr-pass-no-score.json', '--auto-merge', 'true'], dir),
+      ]);
+
+      expect(failNoScore.status).not.toBe(0);
+      const failNoScoreJson = JSON.parse(failNoScore.stdout);
+      expect(failNoScoreJson).toMatchObject({ ok: false, action: 'fail', label: 'ci-failed' });
+      expect(failNoScoreJson.errors).toEqual(['Quality report hard gates failed: Missing sample-btn']);
+
+      expect(failNegScore.status).not.toBe(0);
+      const failNegJson = JSON.parse(failNegScore.stdout);
+      expect(failNegJson.errors.some((e: string) => /0 and 100/i.test(e))).toBe(true);
+
+      expect(passHighScore.status).not.toBe(0);
+      const passHighJson = JSON.parse(passHighScore.stdout);
+      expect(passHighJson).toMatchObject({ ok: false, action: 'fail', label: 'ci-failed' });
+      expect(passHighJson.errors.some((e: string) => /0 and 100/i.test(e))).toBe(true);
+
+      expect(passNoScore.status).not.toBe(0);
+      const passNoScoreJson = JSON.parse(passNoScore.stdout);
+      expect(passNoScoreJson.errors.some((e: string) => /missing numeric score/i.test(e))).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

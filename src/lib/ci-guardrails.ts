@@ -44,7 +44,7 @@ const SECURITY_RULES: SecurityRule[] = [
   {
     rule: 'forbidden-fetch',
     pattern:
-      /(?:\b(?:window|globalThis|self|top|parent|frames)\s*(?:\?\.)?\s*\.\s*fetch\b|\bfetch\s*(?:\?\.\s*)?(?:\(|`)|\[\s*(['"`])fetch\1\s*\]|(?:=|\breturn)\s*fetch\b(?!\s*:)|\{[^}]*\bfetch\b[^}]*\}\s*=\s*(?:window|globalThis|self|top|parent|frames)\b)/g,
+      /(?:\b(?:window|globalThis|self|top|parent|frames)\s*(?:\?\.)?\s*\.\s*fetch\b|\bfetch\s*(?:\?\.)?\s*(?:\.\s*(?:call|apply|bind)\b|\(|`)|\(\s*0\s*,\s*fetch\s*\)|\[\s*(['"`])fetch\1\s*\]|(?:=|\breturn)\s*fetch\b(?!\s*:)|\{[^}]*\bfetch\b[^}]*\}\s*=\s*(?:window|globalThis|self|top|parent|frames)\b)/g,
   },
   {
     rule: 'forbidden-xhr',
@@ -65,12 +65,12 @@ const SECURITY_RULES: SecurityRule[] = [
   {
     rule: 'forbidden-eval',
     pattern:
-      /(?:\beval\s*(?:\?\.\s*)?\(|\(\s*0\s*,\s*eval\s*\)|\b(?:window|globalThis|self|top|parent|frames)\s*(?:\?\.)?\s*\.\s*eval\b|\[\s*(['"`])eval\1\s*\]|\{[^}]*\beval\b[^}]*\}\s*=\s*(?:window|globalThis|self|top|parent|frames)\b|\b(?:setTimeout|setInterval)\s*\(\s*(['"`]))/g,
+      /(?:\beval\s*(?:\?\.)?\s*(?:\.\s*(?:call|apply|bind)\b|\(|`)|\(\s*0\s*,\s*eval\s*\)|\b(?:window|globalThis|self|top|parent|frames)\s*(?:\?\.)?\s*\.\s*eval\b|\[\s*(['"`])eval\1\s*\]|(?:=|\breturn)\s*eval\b(?!\s*:)|\{[^}]*\beval\b[^}]*\}\s*=\s*(?:window|globalThis|self|top|parent|frames)\b|\b(?:setTimeout|setInterval)\s*\(\s*(['"`]))/g,
   },
   {
     rule: 'forbidden-new-function',
     pattern:
-      /(?:\bnew\s+Function\b|(?:^|[^.\w$])Function\s*(?:\?\.\s*)?\(|\b(?:window|globalThis|self|top|parent|frames)\s*(?:\?\.)?\s*\.\s*Function\b|\]\s*\.\s*Function\b|\[\s*(['"`])Function\1\s*\]|\{[^}]*\bFunction\b[^}]*\}\s*=\s*(?:window|globalThis|self|top|parent|frames)\b)/gm,
+      /(?:\bnew\s+Function\b|(?:^|[^.\w$])Function\s*(?:\?\.)?\s*(?:\.\s*(?:call|apply|bind)\b|\(|`)|\(\s*0\s*,\s*Function\s*\)|\b(?:window|globalThis|self|top|parent|frames)\s*(?:\?\.)?\s*\.\s*Function\b|\]\s*\.\s*Function\b|\[\s*(['"`])Function\1\s*\]|(?:=|\breturn)\s*Function\b(?!\s*:)|\{[^}]*\bFunction\b[^}]*\}\s*=\s*(?:window|globalThis|self|top|parent|frames)\b)/gm,
   },
   {
     rule: 'forbidden-reflect-escape',
@@ -80,12 +80,12 @@ const SECURITY_RULES: SecurityRule[] = [
   {
     rule: 'forbidden-external-import',
     pattern:
-      /(?:\bimport\s*\(\s*(?:\/\*[\s\S]*?\*\/\s*)*(['"`])\s*(?:https?:|\/\/|data:|blob:)|^\s*import\s+(?:\{[^}]*\}|[\w$*,\s]+)\s+from\s*(['"`])\s*(?:https?:|\/\/|data:|blob:)|^\s*import\s*(['"`])\s*(?:https?:|\/\/|data:|blob:)|\bimportScripts\s*\()/gim,
+      /(?:\bimport\s*\(\s*(?:\/\*[\s\S]*?\*\/\s*)*(['"`])\s*(?:https?:|\/\/|data:|blob:)|(?:^|[;\n])\s*import\s+(?:[\w$*,\s]+\s+from|[\w$*,\s]*\{[^}]*\}\s*from)\s*(['"`])\s*(?:https?:|\/\/|data:|blob:)|(?:^|[;\n])\s*import\s*(['"`])\s*(?:https?:|\/\/|data:|blob:)|\bimportScripts\s*\()/gim,
   },
   {
     rule: 'forbidden-external-script',
     pattern:
-      /(?:<script\b[^>]*\bsrc\s*=|\bdocument\s*(?:\?\.)?\s*\.\s*createElement\s*\(\s*(['"`])script\1\s*\))/gi,
+      /(?:<script\b[^>]*\bsrc\s*=|\bdocument\s*(?:\?\.)?\s*(?:\.\s*createElement|\[\s*(['"`])createElement\1\s*\])\s*\(\s*(['"`])script\2\s*\))/gi,
   },
 ];
 
