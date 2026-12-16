@@ -367,4 +367,103 @@ describe('verify-tool CLI integration', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 30_000);
+
+  it('tracks programmatic .value updates and emptiness on nested form controls inside [data-testid="tool-output"]', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'verify-tool-nested-'));
+    try {
+      const distDir = path.join(dir, 'dist');
+      const toolsDir = path.join(distDir, 'tools');
+      mkdirSync(toolsDir, { recursive: true });
+
+      writeFileSync(
+        path.join(toolsDir, 'nested-pass.html'),
+        `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nested Control Pass | Trend Tool Factory</title>
+    <meta name="description" content="Tests nested textarea and input value updates." />
+    <style>
+      body { margin: 0; font-family: system-ui, sans-serif; color: #111827; background: #ffffff; }
+      main { max-width: 720px; margin: 0 auto; padding: 16px; }
+      button { background: #111827; color: #ffffff; padding: 8px 16px; border: 0; }
+      textarea, input { color: #111827; background: #ffffff; border: 1px solid #374151; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Nested Control Tool</h1>
+      <button type="button" data-testid="sample-btn">Load Sample</button>
+      <div data-testid="tool-output">
+        <textarea aria-label="Generated output" rows="3"></textarea>
+        <input type="text" aria-label="Status summary" />
+      </div>
+      <section data-testid="provenance">
+        <a href="https://news.ycombinator.com/item?id=999">Source thread</a>
+      </section>
+    </main>
+    <script>
+      document.querySelector('[data-testid="sample-btn"]').addEventListener('click', () => {
+        document.querySelector('[data-testid="tool-output"] textarea').value = 'Weekdays 09:00 UTC';
+        document.querySelector('[data-testid="tool-output"] input').value = 'valid';
+      });
+    </script>
+  </body>
+</html>
+`,
+        'utf8',
+      );
+
+      writeFileSync(
+        path.join(toolsDir, 'nested-empty.html'),
+        `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nested Control Empty | Trend Tool Factory</title>
+    <meta name="description" content="Tests empty nested controls after sample click." />
+  </head>
+  <body>
+    <main>
+      <h1>Nested Empty Tool</h1>
+      <button type="button" data-testid="sample-btn">Load Sample</button>
+      <div data-testid="tool-output">
+        <textarea aria-label="Generated output" rows="3"></textarea>
+        <input type="checkbox" aria-label="Verified" />
+      </div>
+    </main>
+  </body>
+</html>
+`,
+        'utf8',
+      );
+
+      const passReportPath = path.join(dir, 'nested-pass.json');
+      const emptyReportPath = path.join(dir, 'nested-empty.json');
+
+      const [passRes, emptyRes] = await Promise.all([
+        runTsxScript(VERIFY_TOOL_SCRIPT, ['nested-pass', '--dist-dir', distDir, '--out', passReportPath]),
+        runTsxScript(VERIFY_TOOL_SCRIPT, ['nested-empty', '--dist-dir', distDir, '--out', emptyReportPath]),
+      ]);
+
+      expect(passRes.status, `stderr: ${passRes.stderr}`).toBe(0);
+      const passReport = JSON.parse(readFileSync(passReportPath, 'utf8')) as QualityReport;
+      expect(passReport.hardGatesPassed).toBe(true);
+      expect(passReport.score).toBe(100);
+      expect(passReport.metrics.hasToolOutput).toBe(true);
+      expect(passReport.metrics.outputChangedAfterSample).toBe(true);
+      expect(passReport.details?.outputNonEmptyAfterSample).toBe(true);
+
+      expect(emptyRes.status).not.toBe(0);
+      const emptyReport = JSON.parse(readFileSync(emptyReportPath, 'utf8')) as QualityReport;
+      expect(emptyReport.hardGatesPassed).toBe(false);
+      expect(emptyReport.metrics.outputChangedAfterSample).toBe(false);
+      expect(emptyReport.details?.outputNonEmptyAfterSample).toBe(false);
+      expect(emptyReport.failures.some((msg) => /empty after clicking/i.test(msg))).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
 });

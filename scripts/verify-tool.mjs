@@ -238,23 +238,58 @@ async function settleLayoutAndHydration(page, delayMs = 50) {
 
 async function readToolOutputSnapshot(toolOutput) {
   if ((await toolOutput.count()) === 0) {
-    return { visible: false, text: '', html: '', hasContent: false };
+    return { visible: false, text: '', html: '', controlState: '', hasContent: false };
   }
   const visible = await toolOutput.isVisible().catch(() => false);
   const snapshot = await toolOutput
     .evaluate((el) => {
-      const rawText =
-        el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
-          ? el.value
-          : (el.textContent ?? '');
+      const isFormControl = (node) =>
+        node instanceof HTMLInputElement ||
+        node instanceof HTMLTextAreaElement ||
+        node instanceof HTMLSelectElement;
+
+      const controls = isFormControl(el)
+        ? [el]
+        : Array.from(el.querySelectorAll('input, textarea, select'));
+
+      let hasNonEmptyControl = false;
+      const serializedControls = controls.map((control, idx) => {
+        if (
+          control instanceof HTMLInputElement &&
+          (control.type === 'checkbox' || control.type === 'radio')
+        ) {
+          if (control.checked) {
+            hasNonEmptyControl = true;
+          }
+          return `${idx}:checked=${control.checked}:${control.value}`;
+        }
+        if (control instanceof HTMLSelectElement) {
+          const selectedValues = Array.from(control.selectedOptions).map((opt) => opt.value);
+          if (selectedValues.some((val) => val.trim().length > 0)) {
+            hasNonEmptyControl = true;
+          }
+          return `${idx}:select=${selectedValues.join(',')}`;
+        }
+        const value = control.value ?? '';
+        if (value.trim().length > 0) {
+          hasNonEmptyControl = true;
+        }
+        return `${idx}:value=${value}`;
+      });
+
+      const controlState = serializedControls.join('\u0000');
+      const rawText = isFormControl(el)
+        ? controls.map((c) => ('value' in c ? String(c.value ?? '') : '')).join('\n')
+        : (el.textContent ?? '');
       const text = rawText.trim();
-      const html = el.innerHTML ?? '';
-      const hasContent =
-        text.length > 0 ||
-        el.querySelector('svg, canvas, img, table, input, textarea, select') !== null;
-      return { text, html, hasContent };
+      const html = isFormControl(el) ? '' : (el.innerHTML ?? '');
+      const hasMediaContent =
+        !isFormControl(el) && el.querySelector('svg, canvas, img, table') !== null;
+      const hasContent = text.length > 0 || hasNonEmptyControl || hasMediaContent;
+
+      return { text, html, controlState, hasContent };
     })
-    .catch(() => ({ text: '', html: '', hasContent: false }));
+    .catch(() => ({ text: '', html: '', controlState: '', hasContent: false }));
   return { visible, ...snapshot };
 }
 
@@ -361,7 +396,9 @@ async function verifyToolPage({ baseUrl, slug, screenshotsDir, expectedSourceUrl
       hasSampleBtn && afterSnap.visible && afterSnap.hasContent;
     const outputChangedAfterSample =
       outputNonEmptyAfterSample &&
-      (afterSnap.text !== beforeSnap.text || afterSnap.html !== beforeSnap.html);
+      (afterSnap.text !== beforeSnap.text ||
+        afterSnap.html !== beforeSnap.html ||
+        afterSnap.controlState !== beforeSnap.controlState);
 
     const desktopOverflowPx = await page.evaluate(() =>
       Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
