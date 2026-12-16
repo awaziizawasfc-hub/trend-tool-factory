@@ -1,0 +1,263 @@
+import path from 'node:path';
+
+export interface PathValidationResult {
+  ok: boolean;
+  kind: 'tool' | 'log' | 'invalid';
+  slug?: string;
+  errors: string[];
+}
+
+export interface SecurityViolation {
+  path: string;
+  rule: string;
+  match: string;
+}
+
+export interface SecurityScanResult {
+  ok: boolean;
+  violations: SecurityViolation[];
+}
+
+export interface ReleaseDecisionInput {
+  kind: 'tool' | 'log';
+  hardGatesPassed: boolean;
+  ideationScore?: number;
+  ciQualityScore?: number;
+  autoMergeEnabled: boolean;
+}
+
+export interface ReleaseDecision {
+  action: 'auto-merge' | 'label-only' | 'fail';
+  label?: 'ready-for-review' | 'needs-human-review' | 'ci-failed';
+  reason: string;
+}
+
+const TOOL_BRANCH_REGEX = /^factory\/\d{4}-\d{2}-\d{2}-([a-z0-9]+(?:-[a-z0-9]+)*)$/;
+const LOG_BRANCH_REGEX = /^factory-log\/\d{4}-\d{2}-\d{2}$/;
+
+interface SecurityRule {
+  rule: string;
+  pattern: RegExp;
+}
+
+const SECURITY_RULES: SecurityRule[] = [
+  {
+    rule: 'forbidden-fetch',
+    pattern:
+      /(?:\b(?:window|globalThis|self|top|parent|frames)\s*(?:\?\.)?\s*\.\s*fetch\b|\bfetch\s*(?:\?\.\s*)?(?:\(|`)|\[\s*(['"`])fetch\1\s*\]|(?:=|\breturn)\s*fetch\b(?!\s*:)|\{[^}]*\bfetch\b[^}]*\}\s*=\s*(?:window|globalThis|self|top|parent|frames)\b)/g,
+  },
+  {
+    rule: 'forbidden-xhr',
+    pattern: /\bXMLHttpRequest\b|\[\s*(['"`])XMLHttpRequest\1\s*\]/g,
+  },
+  {
+    rule: 'forbidden-websocket',
+    pattern: /\bWebSocket\b|\[\s*(['"`])WebSocket\1\s*\]/g,
+  },
+  {
+    rule: 'forbidden-eventsource',
+    pattern: /\bEventSource\b|\[\s*(['"`])EventSource\1\s*\]/g,
+  },
+  {
+    rule: 'forbidden-send-beacon',
+    pattern: /\bsendBeacon\b|\[\s*(['"`])sendBeacon\1\s*\]/g,
+  },
+  {
+    rule: 'forbidden-eval',
+    pattern:
+      /(?:\beval\s*(?:\?\.\s*)?\(|\(\s*0\s*,\s*eval\s*\)|\b(?:window|globalThis|self|top|parent|frames)\s*(?:\?\.)?\s*\.\s*eval\b|\[\s*(['"`])eval\1\s*\]|\{[^}]*\beval\b[^}]*\}\s*=\s*(?:window|globalThis|self|top|parent|frames)\b|\b(?:setTimeout|setInterval)\s*\(\s*(['"`]))/g,
+  },
+  {
+    rule: 'forbidden-new-function',
+    pattern:
+      /(?:\bnew\s+Function\b|(?:^|[^.\w$])Function\s*(?:\?\.\s*)?\(|\b(?:window|globalThis|self|top|parent|frames)\s*(?:\?\.)?\s*\.\s*Function\b|\]\s*\.\s*Function\b|\[\s*(['"`])Function\1\s*\]|\{[^}]*\bFunction\b[^}]*\}\s*=\s*(?:window|globalThis|self|top|parent|frames)\b)/gm,
+  },
+  {
+    rule: 'forbidden-reflect-escape',
+    pattern:
+      /\bReflect\s*\.\s*get\s*\([^,]+,\s*(['"`])(?:fetch|eval|Function|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\1/g,
+  },
+  {
+    rule: 'forbidden-external-import',
+    pattern:
+      /(?:\bimport\s*\(\s*(?:\/\*[\s\S]*?\*\/\s*)*(['"`])\s*(?:https?:|\/\/|data:|blob:)|^\s*import\s+(?:\{[^}]*\}|[\w$*,\s]+)\s+from\s*(['"`])\s*(?:https?:|\/\/|data:|blob:)|^\s*import\s*(['"`])\s*(?:https?:|\/\/|data:|blob:)|\bimportScripts\s*\()/gim,
+  },
+  {
+    rule: 'forbidden-external-script',
+    pattern:
+      /(?:<script\b[^>]*\bsrc\s*=|\bdocument\s*(?:\?\.)?\s*\.\s*createElement\s*\(\s*(['"`])script\1\s*\))/gi,
+  },
+];
+
+function normalizeSafeRepoPath(rawPath: string): { ok: true; normalized: string } | { ok: false; error: string } {
+  if (typeof rawPath !== 'string' || rawPath.trim() === '') {
+    return { ok: false, error: 'Empty file path is not allowed' };
+  }
+  if (rawPath.includes('\0')) {
+    return { ok: false, error: `Null byte in path "${rawPath}"` };
+  }
+  if (/^[a-zA-Z]:/.test(rawPath)) {
+    return { ok: false, error: `Absolute Windows path is not allowed: "${rawPath}"` };
+  }
+
+  const posixPath = rawPath.replace(/\\/g, '/');
+  if (posixPath.startsWith('/')) {
+    return { ok: false, error: `Absolute path is not allowed: "${rawPath}"` };
+  }
+
+  const segments = posixPath.split('/');
+  if (segments.some((seg) => seg === '' || seg === '.' || seg === '..')) {
+    return { ok: false, error: `Path traversal or unnormalized segment in "${rawPath}"` };
+  }
+
+  if (path.posix.normalize(posixPath) !== posixPath) {
+    return { ok: false, error: `Unnormalized path "${rawPath}"` };
+  }
+
+  return { ok: true, normalized: posixPath };
+}
+
+function isPathAllowedForKind(normalizedPath: string, kind: 'tool' | 'log', slug?: string): boolean {
+  if (kind === 'tool' && slug) {
+    return (
+      normalizedPath.startsWith(`src/tools/${slug}/`) ||
+      normalizedPath === `data/tools/${slug}.json` ||
+      normalizedPath.startsWith(`public/previews/${slug}/`)
+    );
+  }
+  return normalizedPath.startsWith('data/rejected/') || normalizedPath.startsWith('data/runs/');
+}
+
+/**
+ * Validates that a branch name matches factory conventions and every changed path stays within its strict prefix allowlist.
+ */
+export function validateChangedPaths(branchName: string, changedFiles: string[]): PathValidationResult {
+  const toolMatch = TOOL_BRANCH_REGEX.exec(branchName);
+  let kind: 'tool' | 'log' | 'invalid';
+  let slug: string | undefined;
+
+  if (toolMatch) {
+    kind = 'tool';
+    slug = toolMatch[1];
+  } else if (LOG_BRANCH_REGEX.test(branchName)) {
+    kind = 'log';
+  } else {
+    return {
+      ok: false,
+      kind: 'invalid',
+      errors: [`Branch "${branchName}" must match factory/YYYY-MM-DD-<slug> or factory-log/YYYY-MM-DD`],
+    };
+  }
+
+  const errors: string[] = [];
+  if (!Array.isArray(changedFiles) || changedFiles.length === 0) {
+    errors.push('changedFiles must not be empty');
+  } else {
+    for (const rawPath of changedFiles) {
+      const normalized = normalizeSafeRepoPath(rawPath);
+      if (!normalized.ok) {
+        errors.push(normalized.error);
+        continue;
+      }
+      if (!isPathAllowedForKind(normalized.normalized, kind, slug)) {
+        errors.push(`Disallowed path "${rawPath}" for ${kind} branch "${branchName}"`);
+      }
+    }
+  }
+
+  if (kind === 'tool') {
+    return { ok: errors.length === 0, kind, slug, errors };
+  }
+  return { ok: errors.length === 0, kind, errors };
+}
+
+/**
+ * Scans tool source files for forbidden network, dynamic code execution, and external script primitives.
+ * Plain `<a href="https://...">` provenance links are permitted.
+ */
+export function scanToolSourceSecurity(
+  files: Array<{ path: string; content: string }>,
+): SecurityScanResult {
+  const violations: SecurityViolation[] = [];
+
+  for (const file of files) {
+    for (const { rule, pattern } of SECURITY_RULES) {
+      const regex = new RegExp(pattern.source, pattern.flags);
+      for (const match of file.content.matchAll(regex)) {
+        violations.push({
+          path: file.path,
+          rule,
+          match: match[0].trim(),
+        });
+      }
+    }
+  }
+
+  return {
+    ok: violations.length === 0,
+    violations,
+  };
+}
+
+/**
+ * Computes the deterministic Phase A / Phase B release decision from hard-gate status and scoring thresholds.
+ */
+export function decideReleaseAction(input: ReleaseDecisionInput): ReleaseDecision {
+  if (!input.hardGatesPassed) {
+    return {
+      action: 'fail',
+      label: 'ci-failed',
+      reason: 'Hard gates failed',
+    };
+  }
+
+  if (input.kind === 'log') {
+    return {
+      action: 'auto-merge',
+      reason: 'Factory log passed hard gates',
+    };
+  }
+
+  if (!input.autoMergeEnabled) {
+    return {
+      action: 'label-only',
+      label: 'ready-for-review',
+      reason: 'Phase A manual review mode (AUTO_MERGE_ENABLED=false)',
+    };
+  }
+
+  const { ideationScore, ciQualityScore } = input;
+  if (
+    typeof ideationScore !== 'number' ||
+    !Number.isFinite(ideationScore) ||
+    typeof ciQualityScore !== 'number' ||
+    !Number.isFinite(ciQualityScore)
+  ) {
+    return {
+      action: 'fail',
+      label: 'ci-failed',
+      reason: 'Missing or invalid ideationScore/ciQualityScore in Phase B',
+    };
+  }
+
+  if (ideationScore < 75 || ciQualityScore < 70) {
+    return {
+      action: 'fail',
+      label: 'ci-failed',
+      reason: `Score below minimum threshold (ideation=${ideationScore}, ci_quality=${ciQualityScore})`,
+    };
+  }
+
+  if (ideationScore >= 80 && ciQualityScore >= 85) {
+    return {
+      action: 'auto-merge',
+      reason: `Phase B auto-merge threshold met (ideation=${ideationScore}, ci_quality=${ciQualityScore})`,
+    };
+  }
+
+  return {
+    action: 'label-only',
+    label: 'needs-human-review',
+    reason: `Phase B middle band requires human review (ideation=${ideationScore}, ci_quality=${ciQualityScore})`,
+  };
+}
