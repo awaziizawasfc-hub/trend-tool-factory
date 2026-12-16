@@ -1,0 +1,81 @@
+import { z } from 'zod';
+import { TOOL_CATEGORIES } from '../config/site';
+
+const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Ideation rubric breakdown summing to 100 max across 5 weighted dimensions.
+ */
+export const RubricBreakdownSchema = z.object({
+  real_pain: z.number().int().min(0).max(25),
+  client_fit: z.number().int().min(0).max(20),
+  uniqueness: z.number().int().min(0).max(20),
+  shareability_seo: z.number().int().min(0).max(20),
+  monetization: z.number().int().min(0).max(15),
+});
+
+/**
+ * Metadata schema for every tool shipped in `data/tools/<slug>.json`.
+ */
+export const ToolMetaSchema = z
+  .object({
+    slug: z.string().regex(SLUG_REGEX, 'Slug must be lowercase kebab-case'),
+    title: z.string().min(1),
+    summary: z.string().min(1),
+    category: z.enum(TOOL_CATEGORIES),
+    keywords: z.array(z.string().min(1)).min(1),
+    created_at: z.iso.datetime({ offset: true }),
+    source_url: z.url(),
+    source_platform: z.enum(['hackernews', 'reddit', 'github', 'web']),
+    problem_summary: z.string().min(1),
+    why_selected: z.string().min(1),
+    ideation_score: z.number().int().min(0).max(100),
+    rubric_breakdown: RubricBreakdownSchema,
+    build_notes: z.array(z.string().min(1)).min(1),
+    launch_drafts: z.object({
+      x: z.string().min(1),
+      hn: z.string().min(1),
+      reddit: z.string().min(1),
+    }),
+  })
+  .superRefine((data, ctx) => {
+    const b = data.rubric_breakdown;
+    const sum = b.real_pain + b.client_fit + b.uniqueness + b.shareability_seo + b.monetization;
+    if (sum !== data.ideation_score) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ideation_score'],
+        message: `ideation_score (${data.ideation_score}) must equal sum of rubric_breakdown (${sum})`,
+      });
+    }
+  });
+
+/**
+ * Schema for rejected topic records stored in `data/rejected/`.
+ */
+export const RejectedTopicSchema = z.object({
+  id: z.string().min(1),
+  topic: z.string().min(1),
+  source_url: z.url(),
+  reason: z.string().min(1),
+  rejected_at: z.iso.datetime({ offset: true }),
+  keywords: z.array(z.string().min(1)),
+});
+
+/**
+ * Schema for daily factory execution logs stored in `data/runs/`.
+ */
+export const RunLogSchema = z.object({
+  date: z.string().regex(ISO_DATE_REGEX, 'Date must be YYYY-MM-DD'),
+  status: z.enum(['shipped', 'skipped', 'rejected', 'failed']),
+  reason: z.string().min(1),
+  candidates_evaluated: z.number().int().min(0),
+  selected_slug: z.string().regex(SLUG_REGEX, 'Slug must be lowercase kebab-case').optional(),
+  created_at: z.iso.datetime({ offset: true }),
+});
+
+export type RubricBreakdown = z.infer<typeof RubricBreakdownSchema>;
+export type ToolMeta = z.infer<typeof ToolMetaSchema>;
+export type RejectedTopic = z.infer<typeof RejectedTopicSchema>;
+export type RunLog = z.infer<typeof RunLogSchema>;
