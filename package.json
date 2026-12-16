@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
   "scripts": {
     "dev": "node -e \"import('node:child_process').then(c=>{const r=c.spawnSync(process.execPath,['node_modules/astro/bin/astro.mjs','dev',...process.argv.slice(1)],{stdio:'inherit',env:{...process.env,ASTRO_TELEMETRY_DISABLED:'1'}});process.exit(r.status??1)})\"",
     "build": "node -e \"import('node:child_process').then(c=>{const r=c.spawnSync(process.execPath,['node_modules/astro/bin/astro.mjs','build',...process.argv.slice(1)],{stdio:'inherit',env:{...process.env,ASTRO_TELEMETRY_DISABLED:'1'}});process.exit(r.status??1)})\"",

@@ -174,4 +174,39 @@ describe('schemas & catalog edge cases', () => {
     expect(emptyRss).not.toContain('<item>');
     expect(JSON.parse(buildRegistryJson([]))).toMatchObject({ count: 0, tools: [] });
   });
+
+  it('rejects non-http(s) source_url schemes such as javascript: and data: in ToolMetaSchema and RejectedTopicSchema', () => {
+    const baseTool = {
+      slug: 'cron-human-lab',
+      title: 'Cron & CRON_TZ Explainer',
+      summary: 'Explains cron expressions and previews next runs offline.',
+      category: 'devtools',
+      keywords: ['cron'],
+      created_at: '2026-12-16T00:00:00Z',
+      source_url: 'https://news.ycombinator.com/item?id=1',
+      source_platform: 'hackernews',
+      problem_summary: 'Developers misread CRON_TZ DST shifts.',
+      why_selected: 'High recurring pain with zero-backend browser fit.',
+      ideation_score: 88,
+      rubric_breakdown: { real_pain: 22, client_fit: 19, uniqueness: 17, shareability_seo: 17, monetization: 13 },
+      build_notes: ['Built offline cron evaluator.'],
+      launch_drafts: { x: 'Draft X', hn: 'Draft HN', reddit: 'Draft Reddit' },
+    };
+    const baseRejected = {
+      id: '2026-12-16-sample',
+      topic: 'Tax advice bot',
+      source_url: 'http://example.com/post',
+      reason: 'financial-advice-ban',
+      rejected_at: '2026-12-16T06:00:00Z',
+      keywords: ['tax'],
+    };
+
+    expect(ToolMetaSchema.safeParse(baseTool).success).toBe(true);
+    expect(RejectedTopicSchema.safeParse(baseRejected).success).toBe(true);
+
+    for (const unsafeUrl of ['javascript:alert(1)', 'data:text/html,<script>alert(1)</script>']) {
+      expect(ToolMetaSchema.safeParse({ ...baseTool, source_url: unsafeUrl }).success).toBe(false);
+      expect(RejectedTopicSchema.safeParse({ ...baseRejected, source_url: unsafeUrl }).success).toBe(false);
+    }
+  });
 });

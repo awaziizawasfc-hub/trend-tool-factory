@@ -26,7 +26,7 @@ export const ToolMetaSchema = z
     category: z.enum(TOOL_CATEGORIES),
     keywords: z.array(z.string().min(1)).min(1),
     created_at: z.iso.datetime({ offset: true }),
-    source_url: z.url(),
+    source_url: z.url({ protocol: /^https?$/ }),
     source_platform: z.enum(['hackernews', 'reddit', 'github', 'web']),
     problem_summary: z.string().min(1),
     why_selected: z.string().min(1),
@@ -57,7 +57,7 @@ export const ToolMetaSchema = z
 export const RejectedTopicSchema = z.object({
   id: z.string().min(1),
   topic: z.string().min(1),
-  source_url: z.url(),
+  source_url: z.url({ protocol: /^https?$/ }),
   reason: z.string().min(1),
   rejected_at: z.iso.datetime({ offset: true }),
   keywords: z.array(z.string().min(1)),
