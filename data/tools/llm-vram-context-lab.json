@@ -1,0 +1,39 @@
+{
+  "slug": "llm-vram-context-lab",
+  "title": "Local LLM VRAM & KV Cache Lab",
+  "summary": "Offline GGUF and Transformer memory planner that computes exact weight VRAM, GQA/MLA/Hybrid KV cache scaling, GPU layer offload, and token speed in your browser.",
+  "category": "calculators",
+  "keywords": [
+    "llm",
+    "vram",
+    "gguf",
+    "kv-cache",
+    "quantization",
+    "ollama",
+    "llama-cpp",
+    "context-window"
+  ],
+  "created_at": "2026-12-18T06:10:00Z",
+  "source_url": "https://news.ycombinator.com/item?id=47211830",
+  "source_platform": "hackernews",
+  "problem_summary": "Developers sizing local open-weight LLMs struggle with naive parameter-only VRAM formulas that ignore GQA, hybrid sliding-window attention, DeepSeek MLA latent caches, F16 vs Q8_0/Q4_0 KV cache growth, and partial CPU offload penalties, while existing CLI tools require downloading and running local binaries.",
+  "why_selected": "Directly addresses dozens of HN comments asking for a zero-install browser calculator with manual hardware specs, what-if context scaling, and deterministic architecture math.",
+  "ideation_score": 95,
+  "rubric_breakdown": {
+    "real_pain": 24,
+    "client_fit": 20,
+    "uniqueness": 18,
+    "shareability_seo": 19,
+    "monetization": 14
+  },
+  "build_notes": [
+    "Implemented pure Transformer memory engine supporting Dense GQA, Sparse MoE active-parameter bandwidth modeling, Hybrid Sliding-Window Attention, and DeepSeek MLA compressed KV caches.",
+    "Added zero-network HuggingFace config.json parser (supporting nested text_config, layer_types, sliding_window_pattern, and MoE routing metadata) plus 9-tier GGUF quantization comparison and partial layer offload solver.",
+    "Built lightweight inline SVG stacked memory bar and 4K-256K KV scaling curves with zero heavy chart library bloat, keeping page bundle size lean with lz-string URL-hash state sharing."
+  ],
+  "launch_drafts": {
+    "x": "Built an offline Local LLM VRAM & KV Cache Lab: models GQA, Hybrid SWA, DeepSeek MLA, and MoE active params, compares F16 vs Q8_0/Q4_0 KV cache scaling from 4K to 256K, and generates llama-server/ollama flags. 100% client-side.",
+    "hn": "Show HN: Offline Local LLM VRAM & KV Cache Lab (GQA, Hybrid SWA, MLA, MoE & config.json parser)",
+    "reddit": "I built a 100% client-side Local LLM VRAM & KV Cache calculator that handles GQA, Hybrid SWA (Gemma 3), MLA (DeepSeek), MoE active params, Q8_0/Q4_0 KV cache quantization, partial -ngl offload, and pasted HuggingFace config.json files."
+  }
+}
