@@ -1,0 +1,37 @@
+name: IndexNow Search Ping
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'data/tools/**'
+      - 'src/pages/**'
+      - 'public/7f3c9a2e4b8d1f6a5c0e9b3d2a7f4e1c.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping-indexnow:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Wait for Cloudflare Pages deploy
+        run: sleep 90
+
+      - name: Submit updated URLs to IndexNow
+        continue-on-error: true
+        run: npx tsx scripts/ping-indexnow.mjs
