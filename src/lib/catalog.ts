@@ -3,9 +3,11 @@ import path from 'node:path';
 import type { z } from 'zod';
 import { SITE_CONFIG } from '../config/site';
 import {
+  GuideSchema,
   MeetingMinutesSchema,
   RejectedTopicSchema,
   ToolMetaSchema,
+  type GuideMeta,
   type MeetingMinutes,
   type RejectedTopic,
   type ToolMeta,
@@ -121,6 +123,22 @@ export async function loadAllMeetings(
 }
 
 /**
+ * Loads and validates all technical guide JSON files, returning them newest-first.
+ * Returns `[]` if `guidesDir` does not exist; throws on schema failure or duplicate slug.
+ */
+export async function loadAllGuides(
+  guidesDir = path.resolve(process.cwd(), 'data/guides'),
+): Promise<GuideMeta[]> {
+  return loadJsonCollection(
+    guidesDir,
+    GuideSchema,
+    (guide) => guide.slug,
+    'slug',
+    (guide) => guide.published_at,
+  );
+}
+
+/**
  * Filters tools by optional category and case-insensitive substring query.
  */
 export function filterTools(
@@ -176,25 +194,43 @@ function escapeXml(value: string): string {
 /**
  * Builds an RSS 2.0 XML feed for the tool catalog with strict XML entity escaping.
  */
-export function buildRssXml(tools: ToolMeta[], siteUrl: string): string {
+export function buildRssXml(tools: ToolMeta[], siteUrl: string, guides: GuideMeta[] = []): string {
   const baseUrl = siteUrl.replace(/\/+$/, '');
-  const sorted = sortByTimestampDesc(tools, (t) => t.created_at, (t) => t.slug);
+  const feedItems = [
+    ...tools.map((tool) => ({
+      title: tool.title,
+      link: `${baseUrl}/tools/${tool.slug}/`,
+      timestamp: tool.created_at,
+      category: tool.category,
+      description: tool.summary,
+    })),
+    ...guides.map((guide) => ({
+      title: `Guide: ${guide.title}`,
+      link: `${baseUrl}/guides/${guide.slug}/`,
+      timestamp: guide.published_at,
+      category: 'guide',
+      description: guide.description,
+    })),
+  ].sort((a, b) => {
+    const diff = Date.parse(b.timestamp) - Date.parse(a.timestamp);
+    return diff !== 0 ? diff : a.link.localeCompare(b.link);
+  });
+
   const lastBuildDate =
-    sorted.length > 0
-      ? new Date(sorted[0].created_at).toUTCString()
+    feedItems.length > 0
+      ? new Date(feedItems[0].timestamp).toUTCString()
       : new Date().toUTCString();
 
-  const itemsXml = sorted
-    .map((tool) => {
-      const toolUrl = `${baseUrl}/tools/${tool.slug}`;
+  const itemsXml = feedItems
+    .map((item) => {
       return [
         '    <item>',
-        `      <title>${escapeXml(tool.title)}</title>`,
-        `      <link>${escapeXml(toolUrl)}</link>`,
-        `      <guid isPermaLink="true">${escapeXml(toolUrl)}</guid>`,
-        `      <pubDate>${escapeXml(new Date(tool.created_at).toUTCString())}</pubDate>`,
-        `      <category>${escapeXml(tool.category)}</category>`,
-        `      <description>${escapeXml(tool.summary)}</description>`,
+        `      <title>${escapeXml(item.title)}</title>`,
+        `      <link>${escapeXml(item.link)}</link>`,
+        `      <guid isPermaLink="true">${escapeXml(item.link)}</guid>`,
+        `      <pubDate>${escapeXml(new Date(item.timestamp).toUTCString())}</pubDate>`,
+        `      <category>${escapeXml(item.category)}</category>`,
+        `      <description>${escapeXml(item.description)}</description>`,
         '    </item>',
       ].join('\n');
     })

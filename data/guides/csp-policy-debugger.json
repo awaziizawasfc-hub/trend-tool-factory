@@ -1,0 +1,18 @@
+{
+  "slug": "csp-policy-debugger",
+  "title": "CSP Level 3 Footguns That Break Production (or Silently Weaken XSS Protection)",
+  "description": "A practical debugging checklist for Content-Security-Policy headers, _headers files, Nginx, and Caddy: unquoted keywords, nonce vs unsafe-inline interactions, script-src-elem shadowing, and non-inheriting directives.",
+  "tool_slug": "csp-policy-debugger",
+  "keywords": [
+    "csp",
+    "content-security-policy",
+    "security-headers",
+    "xss",
+    "cloudflare-headers",
+    "nginx",
+    "caddy"
+  ],
+  "published_at": "2026-12-19T06:40:00Z",
+  "reading_minutes": 4,
+  "body_markdown": "Content-Security-Policy (CSP) bugs are frustrating because they fail quietly in opposite directions: either a missing semicolon blocks legitimate production scripts, or a subtle interaction silently disables your XSS protection.\n\nOnline URL scanners only inspect publicly reachable endpoints, so they miss localhost builds, staging headers, and unmerged `_headers` or Nginx configs. Watch for these five CSP Level 3 traps before deploying.\n\n## 1. Unquoted Keywords (`self`, `none`, `unsafe-inline`)\n\nWriting `default-src self` instead of `default-src 'self'` tells the browser to allow resources from a literal hostname named `self` — blocking your own origin's scripts and stylesheets. Special source keywords must always use single quotes.\n\n## 2. `'unsafe-inline'` Is Ignored When a Nonce or Hash Is Present\n\nIn CSP Level 2+, adding a nonce (`'nonce-...'`) or SHA hash (`'sha256-...'`) to `script-src` **automatically disables `'unsafe-inline'`** in modern browsers. Teams often assume `'unsafe-inline'` remains active as a fallback and get surprised when legacy inline event handlers break in production.\n\n## 3. `script-src-elem` Shadows `script-src`\n\nIf you specify `script-src-elem`, browsers evaluate `<script>` tags against that directive *instead of* `script-src`. Forgetting to mirror allowed origins, hashes, or nonces between the two is one of the most common causes of unexplained CSP rejections.\n\n## 4. Directives That Do Not Fall Back to `default-src`\n\nSeveral high-value security directives **never inherit** from `default-src`:\n\n- `base-uri` (prevents `<base>` tag injection hijacking relative URLs)\n- `form-action` (restricts where HTML forms can POST data)\n- `frame-ancestors` (replaces `X-Frame-Options` clickjacking defense)\n\nEven with `default-src 'self'`, omitting these leaves real gaps.\n\n## 5. Bare Apex vs Wildcard Subdomains\n\n`https://*.example.com` matches `https://cdn.example.com`, **not** the apex domain `https://example.com`. If your app serves assets from both, declare both explicitly.\n\n## Test Policies Offline Before Shipping\n\nPaste raw headers, Cloudflare/Netlify `_headers`, Nginx `add_header`, Caddy, Vercel JSON, or HTML `<meta>` tags into **[CSP & Security Policy Debugger](/tools/csp-policy-debugger/)** to audit footguns, simulate CSP Level 3 request resolution, and generate Web Crypto SHA-256/384/512 inline hashes locally with zero network requests."
+}

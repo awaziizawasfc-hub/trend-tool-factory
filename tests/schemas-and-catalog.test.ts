@@ -3,12 +3,14 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  GuideSchema,
   MeetingMinutesSchema,
   ToolMetaSchema,
   RejectedTopicSchema,
   RunLogSchema,
 } from '../src/lib/schemas';
 import {
+  loadAllGuides,
   loadAllMeetings,
   loadAllTools,
   loadRejectedTopics,
@@ -228,5 +230,18 @@ describe('schemas & catalog edge cases', () => {
     expect(meetings[0].date).toBe('2026-12-19');
     expect(MeetingMinutesSchema.safeParse(meetings[0]).success).toBe(true);
     await expect(loadAllMeetings(join(tmpdir(), 'nonexistent-meetings-dir-xyz'))).resolves.toEqual([]);
+  });
+
+  it('validates GuideSchema, loads repo data/guides via loadAllGuides, and includes guides in buildRssXml', async () => {
+    const guides = await loadAllGuides();
+    expect(guides.length).toBeGreaterThanOrEqual(4);
+    for (const guide of guides) {
+      expect(GuideSchema.safeParse(guide).success).toBe(true);
+    }
+    await expect(loadAllGuides(join(tmpdir(), 'nonexistent-guides-dir-xyz'))).resolves.toEqual([]);
+
+    const rss = buildRssXml([], 'https://tools.example.com', guides);
+    expect(rss).toContain('https://tools.example.com/guides/llm-vram-context-lab/');
+    expect(rss).toContain('Guide: ');
   });
 });

@@ -193,6 +193,8 @@ Choose a clean lowercase kebab-case `<slug>` (`^[a-z0-9]+(?:-[a-z0-9]+)*$`) not 
    - Valid `https://` `source_url` and `source_platform` (`hackernews` | `reddit` | `github` | `web`)
    - Exact `rubric_breakdown` sum equal to `ideation_score`
    - Tailored, non-spammy English `launch_drafts` for `x`, `hn`, and `reddit`
+4. Write `data/guides/<slug>.json` matching `GuideSchema` (zero-fluff English technical guide linking directly to `/tools/<slug>/` so `/guides/<slug>/`, `sitemap.xml`, `rss.xml`, IndexNow, and GitHub Releases automatically distribute every shipped tool with zero manual logins):
+   - Fields: `slug` (same as tool `<slug>`), `title`, `description`, `tool_slug`, `keywords`, `published_at` (ISO 8601 datetime with offset), `reading_minutes` (`1..30`), `body_markdown` (concise practitioner guide covering real edge cases and linking to `/tools/<slug>/`).
 
 ---
 
@@ -249,7 +251,7 @@ Confirm `ci-validate.mjs` exits `0` with `"ok": true`, `"hardGatesPassed": true`
 2. Double-check `git status` shows ONLY `src/tools/<slug>/**`, `data/tools/<slug>.json`, and optional `public/previews/<slug>/**`.
 3. Stage, commit, and push:
    ```bash
-   git add "src/tools/${slug}" "data/tools/${slug}.json" "data/meetings/${TODAY}.json" "public/previews/${slug}"
+   git add "src/tools/${slug}" "data/tools/${slug}.json" "data/guides/${slug}.json" "data/meetings/${TODAY}.json" "public/previews/${slug}"
    git commit -m "feat(tool): add ${slug}"
    git push origin "factory/${TODAY}-${slug}"
    ```

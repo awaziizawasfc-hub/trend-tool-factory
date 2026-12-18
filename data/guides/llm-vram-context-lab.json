@@ -1,0 +1,20 @@
+{
+  "slug": "llm-vram-context-lab",
+  "title": "Why Parameter-Only LLM VRAM Calculators Fail on Modern Models (GQA, Hybrid SWA, MLA & MoE)",
+  "description": "Learn why naive params x bytes formulas miscalculate VRAM on modern open-weight LLMs, and how GQA, Hybrid Sliding-Window Attention, DeepSeek MLA, MoE active params, and KV cache quantization actually scale memory.",
+  "tool_slug": "llm-vram-context-lab",
+  "keywords": [
+    "llm-vram",
+    "kv-cache",
+    "gqa",
+    "hybrid-swa",
+    "deepseek-mla",
+    "moe",
+    "gguf",
+    "llama-cpp",
+    "ollama"
+  ],
+  "published_at": "2026-12-19T06:45:00Z",
+  "reading_minutes": 4,
+  "body_markdown": "The classic shortcut for sizing local open-weight LLMs — `params × bytes_per_weight + overhead` — breaks down fast on modern model architectures. A checkpoint that looks like it fits comfortably on a 16 GB or 24 GB GPU can OOM the moment you raise context from 8K to 64K, or stall unexpectedly once a few layers spill onto system RAM.\n\nBelow are the four architectural details naive VRAM formulas miss, along with practical sizing rules you can verify locally.\n\n## 1. KV Cache Depends on Attention Geometry, Not Just Parameter Count\n\nKV cache memory grows linearly with context length, transformer layer count, and the *effective* key/value state stored per token:\n\n- **Grouped-Query Attention (GQA):** Models with fewer `num_key_value_heads` than query heads cut KV cache dramatically relative to classic multi-head attention (MHA).\n- **Hybrid Sliding-Window Attention (SWA):** Architectures such as Gemma 3 mix local sliding-window layers with global full-attention layers. Treating every layer as full context overestimates KV memory by a large factor at 32K–128K tokens.\n- **Multi-head Latent Attention (MLA):** Models such as DeepSeek compress keys and values into a low-rank latent representation instead of storing full per-head K/V tensors. Classic `2 × n_layers × n_heads × head_dim` formulas are wildly wrong here.\n\n## 2. Sparse MoE: Total VRAM Does Not Equal Token Speed\n\nFor Mixture-of-Experts (MoE) checkpoints, all routed experts still consume memory (unless offloaded to system RAM), so **VRAM scales with total parameters**. Decode speed, however, is memory-bandwidth-bound by **active parameters per token**, not total parameters. Mixing those two numbers produces misleading hardware estimates.\n\n## 3. KV Cache Quantization (`F16` vs `Q8_0` vs `Q4_0`)\n\nOnce context stretches past 32K tokens, KV cache frequently decides whether every layer fits on VRAM (`-ngl`) or spills onto CPU memory:\n\n| KV Precision | Relative Size | Typical Trade-off |\n| --- | --- | --- |\n| `F16` | `1.0x` | Reference baseline; fastest memory growth at long context |\n| `Q8_0` | `~0.53x` | Roughly half the KV footprint with minimal quality drift on most workloads |\n| `Q4_0` | `~0.28x` | Maximum context headroom for 16 GB–24 GB cards; test recall on your task |\n\n## 4. Partial GPU Offload (`-ngl`) & Overhead Budget\n\nAlways reserve headroom for compute buffers, CUDA/ROCm/Metal runtime context, and display memory on desktop GPUs. A model that reaches 97% of reported VRAM at 4K often triggers silent allocator thrashing or OOM under longer prompts or concurrent slots.\n\n## Size Your Exact Model Offline\n\nUse the interactive **[Local LLM VRAM & KV Cache Lab](/tools/llm-vram-context-lab/)** to compute exact weight VRAM, 4K–256K KV scaling curves, 9-tier GGUF quantization comparisons, and partial `-ngl` layer offload directly in your browser. You can paste a HuggingFace `config.json` locally with zero uploads, generate `llama-server` / `ollama` flags, and share scenarios via compressed URL hashes."
+}

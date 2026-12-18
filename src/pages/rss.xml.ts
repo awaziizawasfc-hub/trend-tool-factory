@@ -1,11 +1,11 @@
 import type { APIRoute } from 'astro';
 import { SITE_CONFIG } from '../config/site';
-import { buildRssXml, loadAllTools } from '../lib/catalog';
+import { buildRssXml, loadAllGuides, loadAllTools } from '../lib/catalog';
 
 export const GET: APIRoute = async ({ site }) => {
-  const tools = await loadAllTools();
+  const [tools, guides] = await Promise.all([loadAllTools(), loadAllGuides()]);
   const siteUrl = site?.toString() ?? SITE_CONFIG.siteUrl;
-  const xml = buildRssXml(tools, siteUrl);
+  const xml = buildRssXml(tools, siteUrl, guides);
 
   return new Response(xml, {
     status: 200,

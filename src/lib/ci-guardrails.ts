@@ -157,6 +157,7 @@ function isPathAllowedForKind(
     return (
       normalizedPath.startsWith(`src/tools/${slug}/`) ||
       normalizedPath === `data/tools/${slug}.json` ||
+      normalizedPath === `data/guides/${slug}.json` ||
       normalizedPath.startsWith(`public/previews/${slug}/`) ||
       (date !== undefined && normalizedPath === `data/meetings/${date}.json`)
     );

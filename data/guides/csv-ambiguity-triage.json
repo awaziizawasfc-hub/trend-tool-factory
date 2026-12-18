@@ -1,0 +1,18 @@
+{
+  "slug": "csv-ambiguity-triage",
+  "title": "Preventing Silent CSV Data Corruption: Ambiguous Dates, Excel SKUs, and Join Collisions",
+  "description": "How to catch silent CSV/TSV import damage before it hits SQL, CRMs, or RAG pipelines: unresolvable DD/MM vs MM/DD dates, scientific-notation SKUs, leading-zero collisions, and formula injection.",
+  "tool_slug": "csv-ambiguity-triage",
+  "keywords": [
+    "csv",
+    "tsv",
+    "data-quality",
+    "ambiguous-dates",
+    "excel-sku",
+    "leading-zeros",
+    "formula-injection"
+  ],
+  "published_at": "2026-12-19T06:35:00Z",
+  "reading_minutes": 4,
+  "body_markdown": "Most CSV import bugs do not throw parser errors. Instead, auto-cleaning pipelines silently guess — turning customer orders, inventory SKUs, and user identifiers into corrupted data that passes schema checks and breaks weeks later in analytics or SQL joins.\n\nBefore uploading spreadsheets into a warehouse, CRM, or LLM RAG index, inspect these four silent-damage classes first.\n\n## 1. Unresolvable `DD/MM/YYYY` vs `MM/DD/YYYY` Dates\n\nIf an export contains `04/07/2026`, no parser can tell whether that means **April 7** or **July 4** from the cell alone. You need column-wide evidence (such as `23/07/2026` proving day-first ordering) — and if every date in the column stays `<= 12`, the convention is genuinely ambiguous and must be flagged for human confirmation instead of guessed.\n\n## 2. Excel Scientific-Notation SKUs & Long IDs\n\nOpening a CSV in Excel routinely converts long numeric identifiers (order IDs, barcodes, SKUs) into `1.23457E+11`. Once saved back to CSV, the trailing digits are permanently truncated. Detecting scientific-notation patterns in identifier-like columns catches irreversibly mangled data before it overwrites downstream records.\n\n## 3. Leading-Zero & Whitespace Join Collisions\n\nPostal codes (`01234` vs `1234`), employee IDs (`0042` vs `42`), and trailing-space strings silently collapse or fail joins when coerced to integers or trimmed inconsistently. Flagging columns where two distinct raw strings normalize to the same key saves hours of downstream reconciliation.\n\n## 4. CSV Formula Injection & Encoding Drift\n\nCells starting with `=`, `+`, `-`, or `@` can execute formulas when opened in spreadsheet software, while UTF-8 BOM headers and mojibake characters (`Ã©`, `â€™`) silently break exact string matches and header lookups.\n\n## Audit Sensitive Exports 100% Locally\n\nCustomer lists, payroll files, and SKU exports should never be uploaded to random online CSV cleaners. Run **[CSV Ambiguity & Silent-Damage Triage](/tools/csv-ambiguity-triage/)** strictly offline in your browser to inspect root-cause trees, cell-level evidence, column profiles, and export a non-destructive `_triage_flags` CSV without mutating your raw values."
+}

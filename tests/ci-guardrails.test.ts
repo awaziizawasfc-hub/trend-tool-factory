@@ -57,6 +57,7 @@ describe('ci-guardrails', () => {
     expect(validateChangedPaths('factory/2026-12-16-cron-human-lab', [
       'src/tools/cron-human-lab/index.tsx',
       'data/tools/cron-human-lab.json',
+      'data/guides/cron-human-lab.json',
       'data/meetings/2026-12-16.json',
       'public/previews/cron-human-lab/desktop.png',
     ])).toEqual({

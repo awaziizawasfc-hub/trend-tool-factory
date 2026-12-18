@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { SITE_CONFIG } from '../src/config/site.ts';
 
@@ -35,10 +35,20 @@ async function main() {
     .map((file) => file.slice(0, -'.json'.length))
     .sort();
 
+  const guidesDir = path.join(rootDir, 'data', 'guides');
+  const guideSlugs = existsSync(guidesDir)
+    ? readdirSync(guidesDir)
+        .filter((file) => file.endsWith('.json'))
+        .map((file) => file.slice(0, -'.json'.length))
+        .sort()
+    : [];
+
   const urlList = [
     `${baseUrl}/`,
+    `${baseUrl}/guides/`,
     `${baseUrl}/boardroom/`,
     ...slugs.map((slug) => `${baseUrl}/tools/${slug}/`),
+    ...guideSlugs.map((slug) => `${baseUrl}/guides/${slug}/`),
   ];
 
   const payload = {

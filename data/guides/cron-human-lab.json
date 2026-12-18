@@ -1,0 +1,17 @@
+{
+  "slug": "cron-human-lab",
+  "title": "Debugging Cron Schedules Across DST Transitions, CRON_TZ, and the DOM/DOW OR Rule",
+  "description": "Avoid missed backups and double-fired billing jobs by mastering 5-field cron edge cases: CRON_TZ prefixes, Daylight Saving Time skipped/repeated hours, and POSIX day-of-month vs day-of-week OR semantics.",
+  "tool_slug": "cron-human-lab",
+  "keywords": [
+    "cron",
+    "cron-tz",
+    "timezone",
+    "dst",
+    "scheduler",
+    "devops"
+  ],
+  "published_at": "2026-12-19T06:30:00Z",
+  "reading_minutes": 3,
+  "body_markdown": "A 5-field cron expression looks deceptively simple — until a job silently skips an hour during Daylight Saving Time, fires twice in autumn, or runs every Friday *and* every 13th instead of Friday the 13th.\n\nHere are the three cron rules that cause the majority of real production scheduling incidents.\n\n## 1. The POSIX Day-of-Month / Day-of-Week `OR` Rule\n\nWhen **both** day-of-month (DOM) and day-of-week (DOW) are restricted (not `*`), classic Vixie/POSIX cron combines them with **`OR`**, not `AND`:\n\n```text\n0 9 13 * FRI\n```\n\nThat expression runs at 09:00 on **every 13th of the month AND every Friday** — far more frequently than engineers expect when writing monthly maintenance jobs.\n\n## 2. Daylight Saving Time Skipped & Repeated Hours\n\nWhen a job uses a local IANA timezone (`CRON_TZ=America/New_York` or `Europe/London`), spring-forward and fall-back transitions create two edge cases:\n\n- **Skipped local hour (spring forward):** `02:30` does not exist on transition Sunday; depending on the scheduler implementation, the job may be skipped completely or shifted forward.\n- **Repeated local hour (fall back):** `01:30` occurs twice (EDT then EST); schedulers without deduplication can trigger billing or digest jobs twice in one night.\n\nComparing your next 10 executions side-by-side in both local IANA time and UTC exposes these jumps immediately.\n\n## 3. `CRON_TZ` Prefix vs Host System Timezone\n\nContainerized runners and CI environments almost always default to `UTC`, while developer laptops show local time. Explicitly declaring `CRON_TZ=Asia/Tokyo` (when supported by your cron daemon or automation platform) eliminates ambiguity — just verify whether your target scheduler supports `CRON_TZ` natively or requires UTC-converted schedules.\n\n## Verify Schedules Offline Before Deploying\n\nOpen **[Cron & CRON_TZ Human Lab](/tools/cron-human-lab/)** to parse 5-field cron and `CRON_TZ` expressions using native `Intl.DateTimeFormat`, inspect plain-English explanations, compare the next 10 runs across IANA timezones and UTC, and share schedules via compressed URL hash — 100% offline."
+}

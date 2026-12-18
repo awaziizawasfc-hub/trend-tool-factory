@@ -133,6 +133,17 @@ describe('workflows & repo-embedded brain', () => {
       expect.objectContaining({ 'pull-requests': 'write', contents: 'write' }),
     );
     expect(cleanupRaw).toContain('needs-human-review');
+
+    const releaseRaw = readFileSync('.github/workflows/tool-release.yml', 'utf8');
+    const releaseDoc = loadYaml(releaseRaw) as Record<string, any>;
+    expect(releaseDoc.on.push.branches).toContain('main');
+    expect(releaseDoc.permissions).toEqual(expect.objectContaining({ contents: 'write' }));
+    expect(releaseRaw).toContain('scripts/publish-releases.mjs');
+
+    const indexnowRaw = readFileSync('.github/workflows/indexnow-ping.yml', 'utf8');
+    const indexnowDoc = loadYaml(indexnowRaw) as Record<string, any>;
+    expect(indexnowDoc.on.push.paths).toContain('data/guides/**');
+    expect(indexnowRaw).toContain('scripts/ping-indexnow.mjs');
   });
 
   it('handles schema-invalid tool metadata without TypeError and retries transient 405/409 merge errors in factory-pr.yml', async () => {

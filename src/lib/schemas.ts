@@ -108,9 +108,24 @@ export const MeetingMinutesSchema = z.object({
   created_at: z.iso.datetime({ offset: true }),
 });
 
+/**
+ * Schema for SEO technical guides stored in `data/guides/<slug>.json`.
+ */
+export const GuideSchema = z.object({
+  slug: z.string().regex(SLUG_REGEX, 'Slug must be lowercase kebab-case'),
+  title: z.string().min(1),
+  description: z.string().min(1),
+  tool_slug: z.string().regex(SLUG_REGEX, 'Tool slug must be lowercase kebab-case'),
+  keywords: z.array(z.string().min(1)).min(1),
+  published_at: z.iso.datetime({ offset: true }),
+  reading_minutes: z.number().int().min(1).max(30),
+  body_markdown: z.string().min(50),
+});
+
 export type RubricBreakdown = z.infer<typeof RubricBreakdownSchema>;
 export type ToolMeta = z.infer<typeof ToolMetaSchema>;
 export type RejectedTopic = z.infer<typeof RejectedTopicSchema>;
 export type RunLog = z.infer<typeof RunLogSchema>;
 export type MeetingPerspective = z.infer<typeof MeetingPerspectiveSchema>;
 export type MeetingMinutes = z.infer<typeof MeetingMinutesSchema>;
+export type GuideMeta = z.infer<typeof GuideSchema>;

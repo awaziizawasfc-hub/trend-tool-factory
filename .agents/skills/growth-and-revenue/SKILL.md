@@ -38,6 +38,7 @@ Every shipped tool must be immediately shareable on X, Hacker News, Reddit, Slac
 
 - **Title & Meta Description**: Put the exact practitioner search phrase first (e.g., `"LLM VRAM & Context Calculator"` over clever brand names). Keep `summary` crisp (1 sentence, 110–160 chars) mentioning concrete output + offline privacy.
 - **Automated OG Card (`1200x630`)**: Run `npx tsx scripts/generate-og.mjs --slug <slug>` after building or writing `data/tools/<slug>.json`. This uses already-installed Playwright Chromium ($0, zero external fonts/network) to render `public/previews/<slug>/og.png`, which `src/pages/tools/[slug].astro` wires into `og:image` and `twitter:card` (`summary_large_image`).
+- **Zero-Login Automated Distribution (`data/guides/<slug>.json`)**: Author a concise, practitioner-grade English technical guide alongside every tool. On merge to `main`, Cloudflare Pages publishes `/guides/<slug>/` (`TechArticle` JSON-LD + `sitemap.xml` + `rss.xml`), `.github/workflows/indexnow-ping.yml` notifies Bing/DuckDuckGo/Yandex via IndexNow, and `.github/workflows/tool-release.yml` publishes a GitHub Release automatically using built-in `GITHUB_TOKEN`.
 - **Launch Drafts (`data/tools/<slug>.json` → `launch_drafts`)**:
   - `x`: Lead with the specific bug/cost problem + concrete screenshot/result + `"100% offline, no login"`.
   - `hn`: Calm, technical Show HN angle explaining the edge cases handled and why it runs strictly client-side.

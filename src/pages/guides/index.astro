@@ -1,0 +1,91 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { loadAllGuides, loadAllTools } from '../../lib/catalog';
+
+const [guides, tools] = await Promise.all([loadAllGuides(), loadAllTools()]);
+const toolBySlug = new Map(tools.map((tool) => [tool.slug, tool]));
+---
+
+<BaseLayout
+  title="Technical Guides"
+  description="Practical offline engineering guides covering local LLM VRAM math, CSP Level 3 debugging, CSV silent data corruption, and DST-safe cron scheduling."
+  canonicalPath="/guides"
+>
+  <header class="mb-8 space-y-4 border-b border-[var(--color-border-subtle)] pb-6">
+    <div class="inline-flex items-center gap-2 rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-card)] px-3 py-1 text-sm text-[var(--color-muted-foreground)]">
+      <span class="font-mono-data font-semibold text-[var(--color-accent)]">
+        {guides.length} guides
+      </span>
+      <span aria-hidden="true">/</span>
+      <span>Deep dives paired with offline tools</span>
+    </div>
+
+    <h1 class="text-2xl font-bold tracking-tight text-[var(--color-foreground)] sm:text-3xl">
+      Engineering Guides &amp; Playbooks
+    </h1>
+
+    <p class="max-w-3xl text-base leading-relaxed text-[var(--color-muted-foreground)]">
+      Concise, non-fluffy technical guides paired directly with our 100% client-side browser utilities so you can verify edge cases offline without uploads or logins.
+    </p>
+  </header>
+
+  {
+    guides.length === 0 ? (
+      <p class="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-card)] p-6 text-sm text-[var(--color-muted-foreground)]">
+        No technical guides published yet.
+      </p>
+    ) : (
+      <ul class="grid grid-cols-1 gap-5 md:grid-cols-2">
+        {guides.map((guide) => {
+          const tool = toolBySlug.get(guide.tool_slug);
+          const publishedDate = guide.published_at.slice(0, 10);
+          return (
+            <li class="flex min-w-0 flex-col justify-between rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-card)] p-5 ui-transition hover:border-[var(--color-accent)] sm:p-6">
+              <div>
+                <div class="flex flex-wrap items-center justify-between gap-2 font-mono-data text-xs text-[var(--color-muted-foreground)]">
+                  <span>{publishedDate}</span>
+                  <span class="text-[var(--color-accent)]">{guide.reading_minutes} min read</span>
+                </div>
+                <h2 class="mt-3 text-lg font-semibold leading-snug text-[var(--color-card-foreground)]">
+                  <a
+                    href={`/guides/${guide.slug}/`}
+                    class="ui-transition hover:text-[var(--color-accent)]"
+                  >
+                    {guide.title}
+                  </a>
+                </h2>
+                <p class="mt-2 text-sm leading-relaxed text-[var(--color-muted-foreground)]">
+                  {guide.description}
+                </p>
+                <div class="mt-4 flex flex-wrap gap-1.5">
+                  {guide.keywords.slice(0, 4).map((kw) => (
+                    <span class="rounded border border-[var(--color-border-subtle)] px-2 py-0.5 font-mono-data text-xs text-[var(--color-muted-foreground)]">
+                      {kw}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border-subtle)] pt-3.5 text-sm">
+                <a
+                  href={`/guides/${guide.slug}/`}
+                  class="font-semibold text-[var(--color-accent)] ui-transition hover:text-[var(--color-accent-hover)]"
+                >
+                  Read guide
+                </a>
+                {tool && (
+                  <a
+                    href={`/tools/${tool.slug}/`}
+                    class="text-xs font-medium text-[var(--color-muted-foreground)] underline decoration-[var(--color-border)] underline-offset-4 ui-transition hover:text-[var(--color-foreground)]"
+                  >
+                    Open {tool.title}
+                  </a>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    )
+  }
+</BaseLayout>

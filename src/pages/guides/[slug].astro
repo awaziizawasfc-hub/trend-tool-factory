@@ -1,0 +1,285 @@
+---
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { Marked } from 'marked';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { SITE_CONFIG } from '../../config/site';
+import { loadAllGuides, loadAllTools } from '../../lib/catalog';
+import type { GuideMeta, ToolMeta } from '../../lib/schemas';
+
+export async function getStaticPaths() {
+  const [guides, tools] = await Promise.all([loadAllGuides(), loadAllTools()]);
+  const toolBySlug = new Map(tools.map((tool) => [tool.slug, tool]));
+
+  return guides.map((guide) => {
+    const relatedGuides = guides.filter((candidate) => candidate.slug !== guide.slug).slice(0, 3);
+    return {
+      params: { slug: guide.slug },
+      props: {
+        guide,
+        tool: toolBySlug.get(guide.tool_slug),
+        relatedGuides,
+      },
+    };
+  });
+}
+
+interface Props {
+  guide: GuideMeta;
+  tool?: ToolMeta;
+  relatedGuides: GuideMeta[];
+}
+
+const { guide, tool, relatedGuides } = Astro.props;
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+const safeMarked = new Marked({
+  gfm: true,
+  breaks: false,
+  renderer: {
+    html(token) {
+      return escapeHtml(token.text);
+    },
+  },
+});
+
+const renderedHtml = safeMarked.parse(guide.body_markdown, { async: false });
+const publishedDate = guide.published_at.slice(0, 10);
+const baseUrl = SITE_CONFIG.siteUrl.replace(/\/+$/, '');
+const toolOgFile = path.resolve(process.cwd(), 'public', 'previews', guide.tool_slug, 'og.png');
+const ogImage = existsSync(toolOgFile) ? `/previews/${guide.tool_slug}/og.png` : '/og-default.png';
+
+const articleJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'TechArticle',
+  headline: guide.title,
+  description: guide.description,
+  datePublished: publishedDate,
+  dateModified: publishedDate,
+  url: `${baseUrl}/guides/${guide.slug}/`,
+  image: `${baseUrl}${ogImage}`,
+  keywords: guide.keywords.join(', '),
+  author: {
+    '@type': 'Organization',
+    name: SITE_CONFIG.name,
+    url: baseUrl,
+  },
+  publisher: {
+    '@type': 'Organization',
+    name: SITE_CONFIG.name,
+    url: baseUrl,
+  },
+};
+---
+
+<BaseLayout
+  title={guide.title}
+  description={guide.description}
+  canonicalPath={`/guides/${guide.slug}`}
+  ogImage={ogImage}
+  jsonLd={articleJsonLd}
+>
+  <nav aria-label="Breadcrumb" class="mb-6 text-sm text-[var(--color-muted-foreground)]">
+    <ol class="flex flex-wrap items-center gap-2">
+      <li>
+        <a href="/" class="ui-transition hover:text-[var(--color-foreground)]">Directory</a>
+      </li>
+      <li aria-hidden="true">/</li>
+      <li>
+        <a href="/guides/" class="ui-transition hover:text-[var(--color-foreground)]">Guides</a>
+      </li>
+      <li aria-hidden="true">/</li>
+      <li aria-current="page" class="font-mono-data text-[var(--color-foreground)]">
+        {guide.slug}
+      </li>
+    </ol>
+  </nav>
+
+  <article class="mx-auto max-w-3xl">
+    <header class="mb-8 space-y-4 border-b border-[var(--color-border-subtle)] pb-6">
+      <div class="flex flex-wrap items-center gap-3 font-mono-data text-xs text-[var(--color-muted-foreground)]">
+        <span class="rounded bg-[var(--color-muted)] px-2.5 py-0.5 text-[var(--color-foreground)]">
+          Technical Guide
+        </span>
+        <time datetime={guide.published_at}>{publishedDate}</time>
+        <span class="text-[var(--color-accent)]">{guide.reading_minutes} min read</span>
+      </div>
+
+      <h1 class="text-2xl font-bold leading-tight tracking-tight text-[var(--color-foreground)] sm:text-3xl">
+        {guide.title}
+      </h1>
+
+      <p class="text-base leading-relaxed text-[var(--color-muted-foreground)]">
+        {guide.description}
+      </p>
+    </header>
+
+    {
+      tool && (
+        <aside class="mb-8 flex flex-col gap-3 rounded-lg border border-[var(--color-accent)] bg-[var(--color-card)] p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div class="min-w-0">
+            <p class="font-mono-data text-xs uppercase tracking-wider text-[var(--color-accent)]">
+              Companion Offline Tool
+            </p>
+            <p class="mt-0.5 text-sm font-semibold text-[var(--color-foreground)]">{tool.title}</p>
+          </div>
+          <a
+            href={`/tools/${tool.slug}/`}
+            class="inline-flex shrink-0 items-center justify-center rounded-md bg-[var(--color-accent)] px-4 py-2 text-sm font-semibold text-[var(--color-on-accent)] ui-transition hover:bg-[var(--color-accent-hover)]"
+          >
+            Launch tool
+          </a>
+        </aside>
+      )
+    }
+
+    <div class="guide-prose" set:html={renderedHtml} />
+
+    {
+      tool && (
+        <section class="mt-10 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] p-5 sm:p-6">
+          <p class="font-mono-data text-xs uppercase tracking-wider text-[var(--color-accent)]">
+            Try It In Your Browser
+          </p>
+          <h2 class="mt-1 text-lg font-semibold text-[var(--color-foreground)]">{tool.title}</h2>
+          <p class="mt-1.5 text-sm leading-relaxed text-[var(--color-muted-foreground)]">
+            {tool.summary}
+          </p>
+          <div class="mt-4 flex flex-wrap gap-3">
+            <a
+              href={`/tools/${tool.slug}/`}
+              class="inline-flex items-center justify-center rounded-md bg-[var(--color-accent)] px-4 py-2 text-sm font-semibold text-[var(--color-on-accent)] ui-transition hover:bg-[var(--color-accent-hover)]"
+            >
+              Open {tool.title}
+            </a>
+            <a
+              href="/"
+              class="inline-flex items-center justify-center rounded-md border border-[var(--color-border)] px-4 py-2 text-sm font-medium text-[var(--color-foreground)] ui-transition hover:border-[var(--color-accent)]"
+            >
+              Browse all offline tools
+            </a>
+          </div>
+        </section>
+      )
+    }
+
+    {
+      relatedGuides.length > 0 && (
+        <section class="mt-10 space-y-4 border-t border-[var(--color-border-subtle)] pt-8">
+          <h2 class="text-lg font-semibold text-[var(--color-foreground)]">More Technical Guides</h2>
+          <ul class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            {relatedGuides.map((item) => (
+              <li>
+                <a
+                  href={`/guides/${item.slug}/`}
+                  class="block h-full rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-card)] p-4 ui-transition hover:border-[var(--color-accent)]"
+                >
+                  <span class="font-mono-data text-xs text-[var(--color-accent)]">
+                    {item.reading_minutes} min read
+                  </span>
+                  <h3 class="mt-1 text-sm font-semibold leading-snug text-[var(--color-foreground)]">
+                    {item.title}
+                  </h3>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    }
+  </article>
+</BaseLayout>
+
+<style is:global>
+  .guide-prose {
+    color: var(--color-foreground);
+    font-size: 1rem;
+    line-height: 1.72;
+    overflow-wrap: break-word;
+  }
+  .guide-prose > * + * {
+    margin-top: 1.15rem;
+  }
+  .guide-prose h2 {
+    margin-top: 2rem;
+    padding-bottom: 0.4rem;
+    border-bottom: 1px solid var(--color-border-subtle);
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: var(--color-foreground);
+  }
+  .guide-prose h3 {
+    margin-top: 1.5rem;
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--color-foreground);
+  }
+  .guide-prose p,
+  .guide-prose li {
+    color: #cbd5e1;
+  }
+  .guide-prose ul,
+  .guide-prose ol {
+    padding-left: 1.35rem;
+    list-style: disc;
+  }
+  .guide-prose li + li {
+    margin-top: 0.45rem;
+  }
+  .guide-prose a {
+    color: var(--color-accent-hover);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .guide-prose strong {
+    color: var(--color-foreground);
+    font-weight: 600;
+  }
+  .guide-prose code {
+    padding: 0.12rem 0.38rem;
+    border-radius: 0.25rem;
+    background: var(--color-muted);
+    border: 1px solid var(--color-border-subtle);
+    color: #e2e8f0;
+    font-size: 0.88em;
+  }
+  .guide-prose pre {
+    overflow-x: auto;
+    padding: 1rem;
+    border-radius: 0.5rem;
+    background: var(--color-card);
+    border: 1px solid var(--color-border);
+  }
+  .guide-prose pre code {
+    padding: 0;
+    background: transparent;
+    border: 0;
+    font-size: 0.875rem;
+  }
+  .guide-prose table {
+    width: 100%;
+    border-collapse: collapse;
+    display: block;
+    overflow-x: auto;
+    font-size: 0.9rem;
+  }
+  .guide-prose th,
+  .guide-prose td {
+    padding: 0.6rem 0.8rem;
+    border: 1px solid var(--color-border-subtle);
+    text-align: left;
+  }
+  .guide-prose th {
+    background: var(--color-card);
+    color: var(--color-foreground);
+    font-weight: 600;
+  }
+</style>

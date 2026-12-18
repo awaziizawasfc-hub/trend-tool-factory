@@ -35,6 +35,7 @@ const publishedDate = new Date(tool.created_at).toISOString().slice(0, 10);
 const baseUrl = SITE_CONFIG.siteUrl.replace(/\/+$/, '');
 const toolOgFile = path.resolve(process.cwd(), 'public', 'previews', tool.slug, 'og.png');
 const ogImage = existsSync(toolOgFile) ? `/previews/${tool.slug}/og.png` : '/og-default.png';
+const hasGuide = existsSync(path.resolve(process.cwd(), 'data', 'guides', `${tool.slug}.json`));
 const toolJsonLd = {
   '@context': 'https://schema.org',
   '@type': 'SoftwareApplication',
@@ -105,6 +106,25 @@ const toolJsonLd = {
     </section>
 
     <MonetizationCard slug={tool.slug} title={tool.title} />
+
+    {
+      hasGuide && (
+        <aside class="flex flex-col gap-2 rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-card)] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div class="min-w-0">
+            <p class="font-mono-data text-xs text-[var(--color-accent)]">Technical Guide</p>
+            <p class="text-sm text-[var(--color-muted-foreground)]">
+              Want the architecture breakdown and production edge cases behind {tool.title}?
+            </p>
+          </div>
+          <a
+            href={`/guides/${tool.slug}/`}
+            class="shrink-0 text-sm font-semibold text-[var(--color-accent)] underline decoration-[var(--color-border)] underline-offset-4 ui-transition hover:text-[var(--color-accent-hover)]"
+          >
+            Read the guide &rarr;
+          </a>
+        </aside>
+      )
+    }
 
     <ProvenanceDrawer tool={tool} />
 
