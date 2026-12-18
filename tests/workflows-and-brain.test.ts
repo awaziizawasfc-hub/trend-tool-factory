@@ -36,16 +36,30 @@ describe('workflows & repo-embedded brain', () => {
     for (const cmd of [
       'collect-metrics.mjs',
       'collect-trends.mjs',
+      'generate-og.mjs',
       'verify-tool.mjs',
       'ci-validate.mjs',
+      'product-craft/SKILL.md',
+      'growth-and-revenue/SKILL.md',
       'factory-log/',
       'npx tsx scripts/collect-metrics.mjs',
       'npx tsx scripts/collect-trends.mjs',
+      'npx tsx scripts/generate-og.mjs',
       'npx tsx scripts/verify-tool.mjs',
       'npx tsx scripts/ci-validate.mjs',
     ]) {
       expect(skillMd).toContain(cmd);
     }
+
+    const productCraftMd = readFileSync('.agents/skills/product-craft/SKILL.md', 'utf8');
+    expect(productCraftMd).toContain('3-Second Utility Rule');
+    expect(productCraftMd).toContain('sample-btn');
+    expect(productCraftMd).toContain('lz-string');
+
+    const growthMd = readFileSync('.agents/skills/growth-and-revenue/SKILL.md', 'utf8');
+    expect(growthMd).toContain('2027-01-19');
+    expect(growthMd).toContain('generate-og.mjs');
+    expect(growthMd).toContain('Stripe Payment Links');
   });
 
   it('validates factory-pr.yml and factory-cleanup.yml YAML, Node 24, triggers, Phase A/B switch, and labels', () => {
@@ -86,6 +100,9 @@ describe('workflows & repo-embedded brain', () => {
     expect(skillMd).toContain('2027-01-19');
     expect(skillMd).toContain('factory-pivot/');
     expect(readFileSync('AGENTS.md', 'utf8')).toContain('2027-01-19');
+    expect(readFileSync('AGENTS.md', 'utf8')).toContain('generate-og.mjs');
+    expect(readFileSync('AGENTS.md', 'utf8')).toContain('product-craft');
+    expect(readFileSync('AGENTS.md', 'utf8')).toContain('growth-and-revenue');
 
     const repoRegexMatch = skillMd.match(/u\.match\(\/(.+?)\/\)/);
     expect(repoRegexMatch).toBeTruthy();

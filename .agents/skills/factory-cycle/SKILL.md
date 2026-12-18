@@ -86,7 +86,7 @@ Inspect `.tmp/metrics-brief.json` (`status`, `categoryPerformance`, `topTools`, 
 
 ## Step 2.6: Daily Pre-Work Company Boardroom Meeting & Pivot Gate
 
-**Before doing any trend selection or coding**, hold a candid, non-sycophantic 5-perspective company boardroom meeting reviewing:
+**Before doing any trend selection or coding**, read `.agents/skills/growth-and-revenue/SKILL.md` and hold a candid, non-sycophantic 5-perspective company boardroom meeting reviewing:
 - `.tmp/metrics-brief.json` (real `/api/stats` views, engaged users, CTA clicks, `pro_requests`)
 - Recent meeting minutes in `data/meetings/*.json` (up to the last 7 runs)
 - Existing tools in `data/tools/*.json`
@@ -183,6 +183,7 @@ Choose a clean lowercase kebab-case `<slug>` (`^[a-z0-9]+(?:-[a-z0-9]+)*$`) not 
    git checkout -b "factory/${TODAY}-<slug>"
    ```
 2. Implement the tool inside `src/tools/<slug>/index.tsx` (plus optional modular helper files inside `src/tools/<slug>/`):
+   - Read and apply `.agents/skills/product-craft/SKILL.md` (3-second utility, dark editorial CSS tokens, repeat-use export/share hash, WCAG AA, `390px` mobile zero-overflow, `<300 KB` JS budget) and `.agents/skills/growth-and-revenue/SKILL.md` (SEO phrasing, monetization ladder, launch drafts).
    - Default-export the React component; do NOT modify `src/lib/tool-loader.ts`, `src/pages/**`, `src/layouts/**`, `src/components/**`, `package.json`, or `package-lock.json`.
    - Enforce all `AGENTS.md` constraints: English-only UI, 100% offline (zero `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`, `eval`, `new Function`, external `<script>`, external fonts/CDNs), CSS custom properties from `src/styles/global.css`, accessible labels/headings, zero horizontal overflow on desktop & mobile, lean total page JS (`<= 300 KB`, ideally `<= 150 KB`).
    - Expose visible, enabled `[data-testid="sample-btn"]` and visible `[data-testid="tool-output"]` whose text, HTML, or form control state measurably changes and becomes non-empty when clicking `[data-testid="sample-btn"]`.
@@ -197,14 +198,17 @@ Choose a clean lowercase kebab-case `<slug>` (`^[a-z0-9]+(?:-[a-z0-9]+)*$`) not 
 
 ## Step 6: Run Full Local Verification Gate (Fix Until Green)
 
-Run all verification commands and fix every warning/failure before committing:
+Run the OG card generator and all verification commands, fixing every warning/failure before committing:
 
 ```bash
+npx tsx scripts/generate-og.mjs --slug "<slug>"
 npm test
 npm run typecheck
 npm run build
 npx tsx scripts/verify-tool.mjs "<slug>" --out ".tmp/${slug}-verify.json"
 ```
+
+Running `scripts/generate-og.mjs --slug "<slug>"` **before** `npm run build` writes `public/previews/${slug}/og.png` (`1200x630`) so `src/pages/tools/[slug].astro` wires it directly into `og:image` and `twitter:card` (`summary_large_image`) and copies it into `dist/`.
 
 Optionally, after `npm run build` completes, pass `--screenshots-dir "public/previews/${slug}"` to `scripts/verify-tool.mjs` if you want to capture preview screenshots (`desktop.png` / `mobile.png`) into `public/previews/<slug>/` (never commit files from `.tmp/`):
 
@@ -245,9 +249,7 @@ Confirm `ci-validate.mjs` exits `0` with `"ok": true`, `"hardGatesPassed": true`
 2. Double-check `git status` shows ONLY `src/tools/<slug>/**`, `data/tools/<slug>.json`, and optional `public/previews/<slug>/**`.
 3. Stage, commit, and push:
    ```bash
-   git add "src/tools/${slug}" "data/tools/${slug}.json" "data/meetings/${TODAY}.json"
-   # If preview screenshots were intentionally generated:
-   # git add "public/previews/${slug}"
+   git add "src/tools/${slug}" "data/tools/${slug}.json" "data/meetings/${TODAY}.json" "public/previews/${slug}"
    git commit -m "feat(tool): add ${slug}"
    git push origin "factory/${TODAY}-${slug}"
    ```

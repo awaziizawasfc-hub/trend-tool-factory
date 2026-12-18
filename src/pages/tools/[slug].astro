@@ -1,4 +1,6 @@
 ---
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import ToolHost from '../../components/ToolHost';
 import ToolTelemetry from '../../components/ToolTelemetry.astro';
@@ -31,6 +33,8 @@ const { tool, relatedTools } = Astro.props;
 const categoryLabel = CATEGORY_LABELS[tool.category];
 const publishedDate = new Date(tool.created_at).toISOString().slice(0, 10);
 const baseUrl = SITE_CONFIG.siteUrl.replace(/\/+$/, '');
+const toolOgFile = path.resolve(process.cwd(), 'public', 'previews', tool.slug, 'og.png');
+const ogImage = existsSync(toolOgFile) ? `/previews/${tool.slug}/og.png` : '/og-default.png';
 const toolJsonLd = {
   '@context': 'https://schema.org',
   '@type': 'SoftwareApplication',
@@ -53,6 +57,7 @@ const toolJsonLd = {
   title={tool.title}
   description={tool.summary}
   canonicalPath={`/tools/${tool.slug}`}
+  ogImage={ogImage}
   jsonLd={toolJsonLd}
 >
   <nav aria-label="Breadcrumb" class="mb-6 text-sm text-[var(--color-muted-foreground)]">

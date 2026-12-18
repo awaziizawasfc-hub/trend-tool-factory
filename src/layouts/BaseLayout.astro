@@ -6,6 +6,7 @@ interface Props {
   title?: string;
   description?: string;
   canonicalPath?: string;
+  ogImage?: string;
   jsonLd?: Record<string, unknown>;
 }
 
@@ -13,6 +14,7 @@ const {
   title = SITE_CONFIG.name,
   description = SITE_CONFIG.description,
   canonicalPath = '/',
+  ogImage = '/og-default.png',
   jsonLd,
 } = Astro.props;
 
@@ -20,6 +22,9 @@ const fullTitle = title === SITE_CONFIG.name ? title : `${title} | ${SITE_CONFIG
 const baseUrl = SITE_CONFIG.siteUrl.replace(/\/+$/, '');
 const normalizedPath = canonicalPath.startsWith('/') ? canonicalPath : `/${canonicalPath}`;
 const canonicalUrl = `${baseUrl}${normalizedPath}`;
+const ogImageUrl = /^https?:\/\//i.test(ogImage)
+  ? ogImage
+  : `${baseUrl}${ogImage.startsWith('/') ? ogImage : `/${ogImage}`}`;
 const cfToken = SITE_CONFIG.cfWebAnalyticsToken.trim();
 ---
 
@@ -41,6 +46,13 @@ const cfToken = SITE_CONFIG.cfWebAnalyticsToken.trim();
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:image" content={ogImageUrl} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={fullTitle} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImageUrl} />
     <meta name="theme-color" content="#0f172a" />
     {
       jsonLd && (
