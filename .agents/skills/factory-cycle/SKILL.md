@@ -69,6 +69,21 @@ node -e "
 
 ---
 
+## Step 2.5: Collect Real Usage & Revenue-Intent Metrics (`collect-metrics.mjs`)
+
+Fetch the live aggregate usage & Pro-waitlist demand brief before scoring new trend candidates:
+
+```bash
+npx tsx scripts/collect-metrics.mjs --out .tmp/metrics-brief.json
+```
+
+Inspect `.tmp/metrics-brief.json` (`status`, `categoryPerformance`, `topTools`, `monetizationCandidates`, `guidance`):
+- When `status === "active"`, **favor `double-down` categories**, build adjacent workflow companions for `monetizationCandidates`, and **avoid `deprioritize` categories** (high views with low engagement and zero Pro demand).
+- When `status === "cold-start"` (or if the endpoint is temporarily unreachable), follow the guidance to prioritize high-willingness-to-pay B2B developer, AI-infrastructure, security/compliance, and data-engineering tools with clear Pro/Bulk/API upgrade paths.
+- Mention explicitly in `data/tools/<slug>.json`'s `why_selected` field how `.tmp/metrics-brief.json` informed the selection.
+
+---
+
 ## Step 3: Collect & Deduplicate Trend Candidates
 
 Run the free trend collector script:
@@ -94,9 +109,9 @@ Evaluate up to the top 5 distinct, non-banned candidates using the 100-point ide
 | `client_fit` | 20 | Solvable 100% offline in the browser with zero external requests or keys |
 | `uniqueness` | 20 | Clear differentiation vs existing `data/tools/*.json` and generic wrappers |
 | `shareability_seo` | 20 | High search intent, shareable compressed URL state/export, HN/Reddit fit |
-| `monetization` | 15 | Strong organic utility pull for sponsors, Pro upgrades, or workflow traffic |
+| `monetization` | 15 | Clear B2B / DevOps / AI-infra / data-engineering willingness to pay (`Pro $9/mo`, `Team/API $29/mo`, or sponsor placement) |
 
-Ensure `ideation_score === real_pain + client_fit + uniqueness + shareability_seo + monetization`.
+Ensure `ideation_score === real_pain + client_fit + uniqueness + shareability_seo + monetization`. When `metrics-brief.json` reports `status: "active"`, apply a strict tie-breaker in favor of `double-down` categories and `monetizationCandidates`, and do NOT pick `deprioritize` categories unless there is an exceptional verified pain signal.
 
 ### Gate: Reject if Top Score `< 75`
 

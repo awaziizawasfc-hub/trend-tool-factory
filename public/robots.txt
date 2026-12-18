@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://trend-tool-factory.pages.dev/sitemap.xml

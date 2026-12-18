@@ -6,12 +6,14 @@ interface Props {
   title?: string;
   description?: string;
   canonicalPath?: string;
+  jsonLd?: Record<string, unknown>;
 }
 
 const {
   title = SITE_CONFIG.name,
   description = SITE_CONFIG.description,
   canonicalPath = '/',
+  jsonLd,
 } = Astro.props;
 
 const fullTitle = title === SITE_CONFIG.name ? title : `${title} | ${SITE_CONFIG.name}`;
@@ -40,6 +42,15 @@ const cfToken = SITE_CONFIG.cfWebAnalyticsToken.trim();
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonicalUrl} />
     <meta name="theme-color" content="#0f172a" />
+    {
+      jsonLd && (
+        <script
+          is:inline
+          type="application/ld+json"
+          set:html={JSON.stringify(jsonLd).replace(/</g, '\\u003c')}
+        />
+      )
+    }
   </head>
   <body class="min-h-screen flex flex-col bg-[var(--color-background)] text-[var(--color-foreground)]">
     <a
@@ -148,7 +159,7 @@ const cfToken = SITE_CONFIG.cfWebAnalyticsToken.trim();
         <script
           defer
           src="https://static.cloudflareinsights.com/beacon.min.js"
-          data-cf-beacon={`{"token":"${cfToken}"}`}
+          data-cf-beacon={JSON.stringify({ token: cfToken })}
         />
       )
     }

@@ -34,10 +34,12 @@ describe('workflows & repo-embedded brain', () => {
 
     const skillMd = readFileSync('.agents/skills/factory-cycle/SKILL.md', 'utf8');
     for (const cmd of [
+      'collect-metrics.mjs',
       'collect-trends.mjs',
       'verify-tool.mjs',
       'ci-validate.mjs',
       'factory-log/',
+      'npx tsx scripts/collect-metrics.mjs',
       'npx tsx scripts/collect-trends.mjs',
       'npx tsx scripts/verify-tool.mjs',
       'npx tsx scripts/ci-validate.mjs',

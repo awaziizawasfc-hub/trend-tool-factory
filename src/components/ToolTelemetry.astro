@@ -1,0 +1,46 @@
+---
+interface Props {
+  slug: string;
+}
+
+const { slug } = Astro.props;
+---
+
+<script is:inline define:vars={{ slug }}>
+  (() => {
+    if (['127.0.0.1', 'localhost', '::1'].includes(window.location.hostname)) return;
+    const post = (event) => {
+      try {
+        fetch('/api/event', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ slug, event }),
+          keepalive: true,
+        }).catch(() => {});
+      } catch {}
+    };
+    try {
+      const vk = 'ttf:viewed:' + slug;
+      if (!sessionStorage.getItem(vk)) { sessionStorage.setItem(vk, '1'); post('view'); }
+    } catch { post('view'); }
+
+    const ws = document.querySelector('[data-testid="tool-workspace"]');
+    if (!ws) return;
+    const ek = 'ttf:engaged:' + slug;
+    let sent = false;
+    try { sent = Boolean(sessionStorage.getItem(ek)); } catch {}
+    if (sent) return;
+    const onUse = () => {
+      if (sent) return;
+      sent = true;
+      try { sessionStorage.setItem(ek, '1'); } catch {}
+      post('engaged');
+      ws.removeEventListener('click', onUse);
+      ws.removeEventListener('input', onUse);
+      ws.removeEventListener('change', onUse);
+    };
+    ws.addEventListener('click', onUse, { passive: true });
+    ws.addEventListener('input', onUse, { passive: true });
+    ws.addEventListener('change', onUse, { passive: true });
+  })();
+</script>

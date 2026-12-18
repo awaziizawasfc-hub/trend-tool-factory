@@ -156,6 +156,15 @@ async function startStaticServer(distRoot) {
 
   const server = createServer(async (req, res) => {
     const method = req.method ?? 'GET';
+    const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
+    if (
+      method === 'POST' &&
+      (reqUrl.pathname === '/api/event' || reqUrl.pathname === '/api/waitlist')
+    ) {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
     if (method !== 'GET' && method !== 'HEAD') {
       res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Method Not Allowed');
@@ -163,7 +172,7 @@ async function startStaticServer(distRoot) {
     }
 
     try {
-      const parsedUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
+      const parsedUrl = reqUrl;
       const target = await resolveStaticTarget(distRoot, parsedUrl.pathname);
 
       if (target.status === 204) {

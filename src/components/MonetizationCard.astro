@@ -1,0 +1,201 @@
+---
+import { SITE_CONFIG } from '../config/site';
+
+interface Props {
+  slug: string;
+  title: string;
+}
+
+const { slug, title } = Astro.props;
+const tiers = [
+  { id: 'pro_9', label: 'Pro ($9/mo)', hint: 'Bulk runs, presets & saved history' },
+  { id: 'team_29', label: 'Team / API ($29/mo)', hint: 'CLI, CI checks & API access' },
+  { id: 'sponsor', label: 'Sponsor', hint: 'Feature placement on this tool' },
+] as const;
+---
+
+<section
+  aria-labelledby="pro-demand-heading"
+  class="rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] p-5 sm:p-6"
+  data-testid="monetization-card"
+  data-slug={slug}
+>
+  <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+    <div class="space-y-1">
+      <p class="font-mono-data text-xs uppercase tracking-wider text-[var(--color-accent)]">
+        Roadmap &amp; Early Access
+      </p>
+      <h2
+        id="pro-demand-heading"
+        class="text-lg font-semibold text-[var(--color-foreground)]"
+      >
+        Need Pro Automation, Bulk Processing, or Team API?
+      </h2>
+      <p class="max-w-2xl text-sm text-[var(--color-muted-foreground)]">
+        {title} stays 100% free and offline in the browser. Tell us which paid upgrade would save your team time so we prioritize the right builds next.
+      </p>
+    </div>
+
+    <a
+      href={SITE_CONFIG.sponsorUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      class="inline-flex shrink-0 items-center justify-center rounded-md border border-[var(--color-border)] px-3 py-2 text-xs font-medium text-[var(--color-foreground)] ui-transition hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+    >
+      GitHub Sponsors
+    </a>
+  </div>
+
+  <div
+    role="group"
+    aria-label="Preferred upgrade tier"
+    class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3"
+  >
+    {
+      tiers.map((item, idx) => (
+        <button
+          type="button"
+          data-tier-btn={item.id}
+          aria-pressed={idx === 0 ? 'true' : 'false'}
+          class={
+            idx === 0
+              ? 'rounded-md border border-[var(--color-accent)] bg-[var(--color-muted)] px-3 py-2.5 text-left text-[var(--color-foreground)] ui-transition'
+              : 'rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-background)] px-3 py-2.5 text-left text-[var(--color-muted-foreground)] ui-transition hover:border-[var(--color-border)] hover:text-[var(--color-foreground)]'
+          }
+        >
+          <span class="block text-sm font-semibold">{item.label}</span>
+          <span class="block text-xs opacity-85">{item.hint}</span>
+        </button>
+      ))
+    }
+  </div>
+
+  <div
+    data-waitlist-success
+    role="status"
+    hidden
+    class="mt-4 rounded-md border border-[var(--color-accent)] bg-[var(--color-background)] px-4 py-3 text-sm text-[var(--color-foreground)]"
+  >
+    Recorded! We use anonymous demand counts to decide which tools get a Pro/CLI release next.
+  </div>
+
+  <form data-waitlist-form class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-12">
+    <div class="sm:col-span-5">
+      <label
+        for={`waitlist-email-${slug}`}
+        class="mb-1 block text-xs font-medium text-[var(--color-muted-foreground)]"
+      >
+        Email (optional, for launch invite)
+      </label>
+      <input
+        id={`waitlist-email-${slug}`}
+        name="email"
+        type="email"
+        placeholder="you@company.com"
+        class="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 text-sm text-[var(--color-foreground)] placeholder:text-[var(--color-muted-foreground)] focus:border-[var(--color-accent)] focus:outline-none"
+      />
+    </div>
+
+    <div class="sm:col-span-5">
+      <label
+        for={`waitlist-note-${slug}`}
+        class="mb-1 block text-xs font-medium text-[var(--color-muted-foreground)]"
+      >
+        What feature would you pay for? (optional)
+      </label>
+      <input
+        id={`waitlist-note-${slug}`}
+        name="note"
+        type="text"
+        maxlength="500"
+        placeholder="e.g. GitHub Action check, bulk export"
+        class="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2 text-sm text-[var(--color-foreground)] placeholder:text-[var(--color-muted-foreground)] focus:border-[var(--color-accent)] focus:outline-none"
+      />
+    </div>
+
+    <div class="flex items-end sm:col-span-2">
+      <button
+        type="submit"
+        class="w-full rounded-md bg-[var(--color-accent)] px-3.5 py-2 text-sm font-semibold text-[var(--color-on-accent)] ui-transition hover:bg-[var(--color-accent-hover)] disabled:opacity-60"
+      >
+        Request Pro
+      </button>
+    </div>
+
+    <p
+      data-waitlist-error
+      role="alert"
+      hidden
+      class="text-xs text-[var(--color-destructive-text)] sm:col-span-12"
+    ></p>
+  </form>
+</section>
+
+<script is:inline>
+  (() => {
+    const card = document.querySelector('[data-testid="monetization-card"]');
+    if (!card) return;
+    const slug = card.getAttribute('data-slug') || '';
+    const isLocal = ['127.0.0.1', 'localhost', '::1'].includes(window.location.hostname);
+    let tier = 'pro_9';
+
+    const activeCls = ['border-[var(--color-accent)]', 'bg-[var(--color-muted)]', 'text-[var(--color-foreground)]'];
+    const idleCls = ['border-[var(--color-border-subtle)]', 'bg-[var(--color-background)]', 'text-[var(--color-muted-foreground)]'];
+
+    card.querySelectorAll('[data-tier-btn]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        tier = btn.getAttribute('data-tier-btn') || 'pro_9';
+        card.querySelectorAll('[data-tier-btn]').forEach((other) => {
+          const on = other === btn;
+          other.setAttribute('aria-pressed', on ? 'true' : 'false');
+          other.classList.remove(...(on ? idleCls : activeCls));
+          other.classList.add(...(on ? activeCls : idleCls));
+        });
+        if (!isLocal && slug) {
+          fetch('/api/event', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ slug, event: 'cta_click' }),
+            keepalive: true,
+          }).catch(() => {});
+        }
+      });
+    });
+
+    const form = card.querySelector('[data-waitlist-form]');
+    const okBox = card.querySelector('[data-waitlist-success]');
+    const errBox = card.querySelector('[data-waitlist-error]');
+    if (!form) return;
+
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (errBox) { errBox.hidden = true; errBox.textContent = ''; }
+      const email = (form.email?.value || '').trim();
+      const note = (form.note?.value || '').trim();
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        if (errBox) { errBox.textContent = 'Please enter a valid email address or leave it blank.'; errBox.hidden = false; }
+        return;
+      }
+      if (isLocal) {
+        form.hidden = true;
+        if (okBox) okBox.hidden = false;
+        return;
+      }
+      const btn = form.querySelector('button[type="submit"]');
+      if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+      try {
+        const res = await fetch('/api/waitlist', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ slug, tier, email: email || undefined, note: note || undefined }),
+        });
+        if (!res.ok) throw new Error('Could not save your request.');
+        form.hidden = true;
+        if (okBox) okBox.hidden = false;
+      } catch (err) {
+        if (errBox) { errBox.textContent = err instanceof Error ? err.message : 'Something went wrong.'; errBox.hidden = false; }
+        if (btn) { btn.disabled = false; btn.textContent = 'Request Pro'; }
+      }
+    });
+  })();
+</script>

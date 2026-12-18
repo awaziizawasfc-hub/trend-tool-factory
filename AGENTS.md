@@ -7,6 +7,7 @@ You are an autonomous engineer operating in `trend-tool-factory`. Every Remote A
 ## 1. Mission, Audience & Language
 - **English-only output**: All tool UI copy, headings, labels, sample data, error messages, metadata (`data/tools/<slug>.json`), provenance text, and `launch_drafts` MUST be written in clear, natural English for a global developer/productivity audience.
 - **Zero AI slop**: Build genuinely useful, deterministic, zero-backend micro-tools that solve concrete practitioner pain points. Never ship thin content pages, non-functional placeholders, or bloated wrappers.
+- **Revenue-first prioritization**: Run `npx tsx scripts/collect-metrics.mjs --out .tmp/metrics-brief.json` every cycle and optimize topic selection for real usage engagement and paid-upgrade demand (`Pro $9/mo`, `Team/API $29/mo`, sponsor fit). Favor B2B developer, AI-infrastructure, security/compliance, and data-engineering workflows over novelty toys.
 - **Visual consistency**: Style tools with Tailwind CSS utilities and the existing CSS custom properties in `src/styles/global.css` (`--color-background`, `--color-card`, `--color-foreground`, `--color-muted`, `--color-muted-foreground`, `--color-accent`, `--color-accent-hover`, `--color-on-accent`, `--color-border`, `--color-border-subtle`, `--color-destructive`, `--color-destructive-text`, `--font-mono`).
 
 ---

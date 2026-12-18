@@ -1,32 +1,59 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import ToolHost from '../../components/ToolHost';
+import ToolTelemetry from '../../components/ToolTelemetry.astro';
+import MonetizationCard from '../../components/MonetizationCard.astro';
 import ProvenanceDrawer from '../../components/ProvenanceDrawer';
-import { CATEGORY_LABELS } from '../../config/site';
+import { CATEGORY_LABELS, SITE_CONFIG } from '../../config/site';
 import { loadAllTools } from '../../lib/catalog';
 import type { ToolMeta } from '../../lib/schemas';
 
 export async function getStaticPaths() {
   const tools = await loadAllTools();
-  return tools.map((tool) => ({
-    params: { slug: tool.slug },
-    props: { tool },
-  }));
+  return tools.map((tool) => {
+    const others = tools.filter((candidate) => candidate.slug !== tool.slug);
+    const sameCategory = others.filter((candidate) => candidate.category === tool.category);
+    const fallback = others.filter((candidate) => candidate.category !== tool.category);
+    const relatedTools = [...sameCategory, ...fallback].slice(0, 3);
+    return {
+      params: { slug: tool.slug },
+      props: { tool, relatedTools },
+    };
+  });
 }
 
 interface Props {
   tool: ToolMeta;
+  relatedTools: ToolMeta[];
 }
 
-const { tool } = Astro.props;
+const { tool, relatedTools } = Astro.props;
 const categoryLabel = CATEGORY_LABELS[tool.category];
 const publishedDate = new Date(tool.created_at).toISOString().slice(0, 10);
+const baseUrl = SITE_CONFIG.siteUrl.replace(/\/+$/, '');
+const toolJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: tool.title,
+  description: tool.summary,
+  url: `${baseUrl}/tools/${tool.slug}/`,
+  applicationCategory: 'DeveloperApplication',
+  operatingSystem: 'Any (Web Browser)',
+  datePublished: publishedDate,
+  keywords: tool.keywords.join(', '),
+  offers: {
+    '@type': 'Offer',
+    price: '0',
+    priceCurrency: 'USD',
+  },
+};
 ---
 
 <BaseLayout
   title={tool.title}
   description={tool.summary}
   canonicalPath={`/tools/${tool.slug}`}
+  jsonLd={toolJsonLd}
 >
   <nav aria-label="Breadcrumb" class="mb-6 text-sm text-[var(--color-muted-foreground)]">
     <ol class="flex flex-wrap items-center gap-2">
@@ -68,10 +95,48 @@ const publishedDate = new Date(tool.created_at).toISOString().slice(0, 10);
   </header>
 
   <div class="space-y-8">
-    <section aria-label={`${tool.title} workspace`}>
+    <section aria-label={`${tool.title} workspace`} data-testid="tool-workspace">
       <ToolHost slug={tool.slug} title={tool.title} client:load />
     </section>
 
+    <MonetizationCard slug={tool.slug} title={tool.title} />
+
     <ProvenanceDrawer tool={tool} />
+
+    {
+      relatedTools.length > 0 && (
+        <section
+          aria-labelledby="related-tools-heading"
+          class="space-y-4 border-t border-[var(--color-border-subtle)] pt-8"
+        >
+          <h2
+            id="related-tools-heading"
+            class="text-lg font-semibold text-[var(--color-foreground)]"
+          >
+            Related Offline Tools
+          </h2>
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            {relatedTools.map((item) => (
+              <a
+                href={`/tools/${item.slug}/`}
+                class="group block rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-card)] p-4 ui-transition hover:border-[var(--color-accent)]"
+              >
+                <span class="font-mono-data text-xs text-[var(--color-accent)]">
+                  {CATEGORY_LABELS[item.category]}
+                </span>
+                <h3 class="mt-1 text-sm font-semibold text-[var(--color-foreground)] group-hover:text-[var(--color-accent)]">
+                  {item.title}
+                </h3>
+                <p class="mt-1.5 text-xs leading-relaxed text-[var(--color-muted-foreground)]">
+                  {item.summary}
+                </p>
+              </a>
+            ))}
+          </div>
+        </section>
+      )
+    }
+
+    <ToolTelemetry slug={tool.slug} />
   </div>
 </BaseLayout>
