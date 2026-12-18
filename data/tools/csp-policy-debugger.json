@@ -1,0 +1,37 @@
+{
+  "slug": "csp-policy-debugger",
+  "title": "CSP & Security Policy Debugger",
+  "summary": "Offline Content-Security-Policy parser, footgun auditor, and CSP Level 3 request simulator for raw headers, _headers, Nginx, Caddy, and HTML meta configs.",
+  "category": "devtools",
+  "keywords": [
+    "csp",
+    "content-security-policy",
+    "security-headers",
+    "xss",
+    "cloudflare-headers",
+    "nginx"
+  ],
+  "created_at": "2026-12-17T06:10:00Z",
+  "source_url": "https://www.reddit.com/r/webdev/comments/1reo4rk/do_you_struggle_with_csp_content_security_policy/",
+  "source_platform": "reddit",
+  "problem_summary": "Web developers routinely break production scripts or accidentally weaken XSS defenses with Content-Security-Policy subtleties such as unquoted keywords, missing semicolons, 'unsafe-inline' disabled by nonces, script-src-elem shadowing, and non-inheriting directives like base-uri and frame-ancestors.",
+  "why_selected": "Online CSP scanners require a live public URL and cannot test unpublished localhost or proxy configs; deterministic W3C CSP Level 3 parsing, request simulation, and Web Crypto SHA-256 hashing run 100% offline in the browser.",
+  "ideation_score": 92,
+  "rubric_breakdown": {
+    "real_pain": 23,
+    "client_fit": 20,
+    "uniqueness": 18,
+    "shareability_seo": 18,
+    "monetization": 13
+  },
+  "build_notes": [
+    "Built multi-format CSP extractor supporting raw directives, HTTP headers, Cloudflare/Netlify _headers, Nginx add_header, Caddy, Vercel JSON, and HTML <meta> tags.",
+    "Implemented W3C CSP Level 3 fallback-chain simulator (script-src-elem -> script-src -> default-src, non-inheriting base-uri/form-action/frame-ancestors, nonce/'unsafe-inline' interaction, and *.subdomain vs bare apex traps).",
+    "Added native Web Crypto SHA-256/384/512 inline hash generator, auto-hardening exporter, and lz-string URL-hash state sharing with zero external requests."
+  ],
+  "launch_drafts": {
+    "x": "Built an offline CSP & Security Policy Debugger: paste _headers, Nginx, Caddy, or raw Content-Security-Policy strings to catch unquoted 'self', nonce vs 'unsafe-inline' traps, and simulate browser requests locally.",
+    "hn": "Show HN: Offline CSP Level 3 Policy Debugger and Request Simulator (zero backend)",
+    "reddit": "Built a 100% client-side CSP Debugger & Request Simulator for testing raw headers, _headers, Nginx, and <meta> policies before shipping to prod — catches missing semicolons, nonce/'unsafe-inline' overrides, and non-inheriting base-uri gaps."
+  }
+}
