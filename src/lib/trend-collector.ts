@@ -36,12 +36,12 @@ const HN_MAX_ITEMS = 45;
 const HN_CONCURRENCY = 10;
 
 const REDDIT_SUBREDDITS = [
-  'webdev',
-  'SideProject',
-  'productivity',
   'LocalLLaMA',
-  'excel',
+  'LocalLLM',
+  'MachineLearning',
+  'ollama',
   'selfhosted',
+  'mlops',
 ] as const;
 
 const MAX_SNIPPET_LENGTH = 400;
@@ -68,10 +68,11 @@ const GENERIC_TOOL_DESCRIPTORS = new Set([
 ]);
 
 const PAIN_SIGNAL_KEYWORDS = new Set([
-  'offline', 'calculator', 'converter', 'formatter', 'visualizer', 'debug',
-  'debugger', 'workflow', 'csv', 'json', 'jsonl', 'yaml', 'cron', 'parser',
-  'validator', 'diff', 'viewer', 'generator', 'analyzer', 'client', 'browser',
-  'privacy', 'local', 'parquet', 'schema', 'timezone', 'regex', 'sql',
+  'llm', 'vram', 'gpu', 'gguf', 'ollama', 'vllm', 'quantization', 'inference',
+  'rag', 'token', 'tokens', 'tco', 'roi', 'benchmark', 'context', 'kv', 'moe',
+  'cuda', 'rocm', 'metal', 'mlx', 'throughput', 'cost', 'offline', 'calculator',
+  'converter', 'visualizer', 'debug', 'debugger', 'workflow', 'analyzer',
+  'client', 'browser', 'privacy', 'local', 'parquet', 'schema',
 ]);
 
 const PAIN_PHRASES = [
@@ -731,7 +732,7 @@ async function collectGithub(
   const warnings: string[] = [];
   const items: TrendCandidate[] = [];
   const sinceDate = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
-  const query = `created:>=${sinceDate} stars:>=15 (tool OR converter OR calculator OR parser OR formatter OR visualizer OR offline)`;
+  const query = `created:>=${sinceDate} stars:>=15 (llm OR vram OR gguf OR ollama OR vllm OR inference OR quantization) (calculator OR benchmark OR cost OR tool OR planner OR analyzer)`;
   const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(query)}&sort=stars&order=desc&per_page=25`;
 
   try {

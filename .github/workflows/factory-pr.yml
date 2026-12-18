@@ -126,8 +126,8 @@ jobs:
           set +e
           VERIFY_SLUG="$TOOL_SLUG"
           if [ "$TOOL_KIND" = "pivot" ]; then
-            if [ -f "data/tools/cron-human-lab.json" ]; then
-              VERIFY_SLUG="cron-human-lab"
+            if [ -f "data/tools/llm-vram-context-lab.json" ]; then
+              VERIFY_SLUG="llm-vram-context-lab"
             else
               VERIFY_SLUG="$(ls data/tools/*.json 2>/dev/null | head -n 1 | xargs -r basename -s .json)"
             fi

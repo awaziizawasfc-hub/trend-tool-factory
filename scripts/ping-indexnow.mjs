@@ -46,6 +46,7 @@ async function main() {
   const urlList = [
     `${baseUrl}/`,
     `${baseUrl}/guides/`,
+    `${baseUrl}/pro/`,
     `${baseUrl}/boardroom/`,
     ...slugs.map((slug) => `${baseUrl}/tools/${slug}/`),
     ...guideSlugs.map((slug) => `${baseUrl}/guides/${slug}/`),

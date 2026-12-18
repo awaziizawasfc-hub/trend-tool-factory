@@ -184,12 +184,12 @@ describe('trend-collector', () => {
       if (url.includes('item/202')) {
         return { id: 202, title: 'Ask HN: Looking for offline CSV converter and formatter', score: 45, descendants: 12 };
       }
-      if (url.includes('reddit.com/r/webdev')) {
+      if (url.includes('reddit.com/r/LocalLLaMA')) {
         return {
           data: {
             children: [
-              { data: { id: 'r1', title: 'Weekly Showoff Thread', permalink: '/r/webdev/comments/r1/showoff/', score: 80, num_comments: 20, selftext: '' } },
-              { data: { id: 'r2', title: 'Diagnose symptom checker app', permalink: '/r/webdev/comments/r2/med/', score: 500, num_comments: 90, selftext: 'medical diagnosis' } },
+              { data: { id: 'r1', title: 'Weekly Showoff Thread', permalink: '/r/LocalLLaMA/comments/r1/showoff/', score: 80, num_comments: 20, selftext: '' } },
+              { data: { id: 'r2', title: 'Diagnose symptom checker app', permalink: '/r/LocalLLaMA/comments/r2/med/', score: 500, num_comments: 90, selftext: 'medical diagnosis' } },
             ],
           },
         };

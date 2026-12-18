@@ -5,7 +5,7 @@ import { SITE_CONFIG } from '../config/site';
 import { loadAllTools } from '../lib/catalog';
 
 const tools = await loadAllTools();
-const toolCountLabel = tools.length === 1 ? '1 shipped utility' : `${tools.length} shipped utilities`;
+const toolCountLabel = tools.length === 1 ? '1 offline AI-infra tool' : `${tools.length} offline AI-infra tools`;
 ---
 
 <BaseLayout title={SITE_CONFIG.name} description={SITE_CONFIG.description} canonicalPath="/">
@@ -14,33 +14,39 @@ const toolCountLabel = tools.length === 1 ? '1 shipped utility' : `${tools.lengt
       <div class="inline-flex items-center gap-2 rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-card)] px-3 py-1 text-sm text-[var(--color-muted-foreground)]">
         <span class="font-mono-data font-semibold text-[var(--color-accent)]">{toolCountLabel}</span>
         <span aria-hidden="true">/</span>
-        <span>Offline-first browser tools</span>
+        <span>Zero-upload Local LLM &amp; GPU Ops</span>
       </div>
 
       <h1 class="text-3xl font-bold tracking-tight text-[var(--color-foreground)] sm:text-4xl">
-        Developer utilities built from real engineering pain points
+        Precision capacity &amp; cost tools for local LLMs and AI infrastructure
       </h1>
 
       <p class="text-base leading-relaxed text-[var(--color-muted-foreground)] sm:text-lg">
-        {SITE_CONFIG.tagline} Every utility runs locally in your browser under a strict offline Content Security Policy and links back to the original discussion that inspired it.
+        {SITE_CONFIG.tagline} Model exact GGUF VRAM, GQA/MLA/SWA KV caches, partial GPU offload, and cloud vs. local hardware break-even — strictly offline in your browser under a hardened CSP.
       </p>
 
       <div class="flex flex-wrap items-center gap-3 pt-1">
         {
           tools[0] && (
             <a
-              href={`/tools/${tools[0].slug}`}
+              href={`/tools/${tools[0].slug}/`}
               class="inline-flex items-center rounded-md bg-[var(--color-accent)] px-4 py-2.5 text-sm font-semibold text-[var(--color-on-accent)] ui-transition hover:bg-[var(--color-accent-hover)]"
             >
-              Open latest: {tools[0].title}
+              Launch: {tools[0].title}
             </a>
           )
         }
         <a
-          href="/registry.json"
+          href="/guides/"
           class="inline-flex items-center rounded-md border border-[var(--color-border)] bg-[var(--color-card)] px-4 py-2.5 text-sm font-medium text-[var(--color-foreground)] ui-transition hover:bg-[var(--color-muted)]"
         >
-          Inspect registry.json
+          Read AI-Infra Guides
+        </a>
+        <a
+          href="/pro/"
+          class="inline-flex items-center rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-background)] px-4 py-2.5 text-sm font-medium text-[var(--color-accent)] ui-transition hover:border-[var(--color-accent)]"
+        >
+          Pro CLI &amp; Benchmark Pack ({SITE_CONFIG.proPriceLabel})
         </a>
       </div>
     </div>

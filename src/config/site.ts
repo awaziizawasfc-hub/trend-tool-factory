@@ -19,14 +19,17 @@ export const CATEGORY_LABELS: Record<ToolCategory, string> = {
 };
 
 export const SITE_CONFIG = {
-  name: 'Trend Tool Factory',
-  tagline: '100% client-side micro-tools built autonomously from real developer pain points.',
+  name: 'LLM Ops Lab',
+  tagline: '100% client-side calculators, auditors & capacity planners for local LLMs and AI infrastructure.',
   description:
-    'A public workshop of fast, zero-backend browser utilities crafted from real engineering discussions. Private by design, open provenance.',
+    'Zero-backend browser tools for sizing local LLMs, GPU VRAM, KV cache scaling, and cloud vs. local hardware ROI. Private by design, open provenance.',
   siteUrl: 'https://trend-tool-factory.pages.dev',
   githubRepoUrl: 'https://github.com/awaziizawasfc-hub/trend-tool-factory',
   sponsorUrl: 'https://github.com/sponsors/awaziizawasfc-hub',
   feedbackUrl: 'https://github.com/awaziizawasfc-hub/trend-tool-factory/issues/new',
+  checkoutUrl: '',
+  proPriceLabel: '$19 one-time',
+  teamPriceLabel: '$29/mo',
   cfWebAnalyticsToken: '',
   categories: TOOL_CATEGORIES,
   categoryLabels: CATEGORY_LABELS,

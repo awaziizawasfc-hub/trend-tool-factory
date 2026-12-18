@@ -7,10 +7,11 @@ interface Props {
 }
 
 const { slug, title } = Astro.props;
+const checkoutUrl = SITE_CONFIG.checkoutUrl.trim();
 const tiers = [
-  { id: 'pro_9', label: 'Pro ($9/mo)', hint: 'Bulk runs, presets & saved history' },
-  { id: 'team_29', label: 'Team / API ($29/mo)', hint: 'CLI, CI checks & API access' },
-  { id: 'sponsor', label: 'Sponsor', hint: 'Feature placement on this tool' },
+  { id: 'pro_9', label: `Pro Pack (${SITE_CONFIG.proPriceLabel})`, hint: 'Offline CLI, benchmark scripts & config presets' },
+  { id: 'team_29', label: `Team / CI (${SITE_CONFIG.teamPriceLabel})`, hint: 'GitHub Action budget gates & team exports' },
+  { id: 'sponsor', label: 'Sponsor', hint: 'GPU cloud / inference placement on this tool' },
 ] as const;
 ---
 
@@ -23,27 +24,40 @@ const tiers = [
   <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
     <div class="space-y-1">
       <p class="font-mono-data text-xs uppercase tracking-wider text-[var(--color-accent)]">
-        Roadmap &amp; Early Access
+        LLM Ops Lab Pro Pack &amp; Team CI
       </p>
       <h2
         id="pro-demand-heading"
         class="text-lg font-semibold text-[var(--color-foreground)]"
       >
-        Need Pro Automation, Bulk Processing, or Team API?
+        Want the Offline CLI, Hardware Benchmark Pack, or CI Cost Gate?
       </h2>
       <p class="max-w-2xl text-sm text-[var(--color-muted-foreground)]">
-        {title} stays 100% free and offline in the browser. Tell us which paid upgrade would save your team time so we prioritize the right builds next.
+        {title} stays 100% free and offline in the browser. Reserve the {SITE_CONFIG.proPriceLabel} Pro Pack (or Team CI license) for reproducible CLI sizing, batch sweeps, and exportable architecture reports.
       </p>
     </div>
 
-    <a
-      href={SITE_CONFIG.sponsorUrl}
-      target="_blank"
-      rel="noopener noreferrer"
-      class="inline-flex shrink-0 items-center justify-center rounded-md border border-[var(--color-border)] px-3 py-2 text-xs font-medium text-[var(--color-foreground)] ui-transition hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
-    >
-      GitHub Sponsors
-    </a>
+    <div class="flex shrink-0 flex-wrap items-center gap-2">
+      {
+        checkoutUrl ? (
+          <a
+            href={checkoutUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center justify-center rounded-md bg-[var(--color-accent)] px-3.5 py-2 text-xs font-semibold text-[var(--color-on-accent)] ui-transition hover:bg-[var(--color-accent-hover)]"
+          >
+            Buy Pro Pack ({SITE_CONFIG.proPriceLabel})
+          </a>
+        ) : (
+          <a
+            href="/pro/"
+            class="inline-flex items-center justify-center rounded-md border border-[var(--color-accent)] px-3 py-2 text-xs font-semibold text-[var(--color-accent)] ui-transition hover:bg-[var(--color-muted)]"
+          >
+            See Pro Pack details
+          </a>
+        )
+      }
+    </div>
   </div>
 
   <div

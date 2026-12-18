@@ -1,0 +1,39 @@
+{
+  "slug": "gpu-cloud-vs-local-roi",
+  "title": "GPU Cloud vs. Local Hardware ROI Calculator",
+  "summary": "Offline 36-month TCO and break-even planner comparing buying local LLM GPUs (with electricity & resale), renting cloud GPUs, and paying per-token APIs.",
+  "category": "calculators",
+  "keywords": [
+    "gpu",
+    "roi",
+    "tco",
+    "llm-cost",
+    "runpod",
+    "local-llm",
+    "electricity",
+    "break-even"
+  ],
+  "created_at": "2026-12-19T07:10:00Z",
+  "source_url": "https://www.reddit.com/r/LocalLLaMA/",
+  "source_platform": "reddit",
+  "problem_summary": "AI engineers and startups evaluating self-hosted LLMs routinely compare hardware sticker price against hourly cloud rates while ignoring duty cycle, idle/load power draw, storage fees, hardware resale depreciation, and equivalent token API spend.",
+  "why_selected": "Directly complements Local LLM VRAM & KV Cache Lab as the core financial decision tool inside the LLM Ops Lab vertical pivot, giving B2B buyers an exportable 36-month TCO decision brief 100% offline.",
+  "ideation_score": 94,
+  "rubric_breakdown": {
+    "real_pain": 24,
+    "client_fit": 20,
+    "uniqueness": 18,
+    "shareability_seo": 18,
+    "monetization": 14
+  },
+  "build_notes": [
+    "Built pure deterministic 1-36 month TCO engine modeling local CapEx, active/idle watt electricity cost, monthly overhead, amortized 36-month resale value, cloud hourly + storage fees, and input/output token API spend.",
+    "Implemented zero-bloat inline SVG 36-month crossover chart with exact Local vs Cloud and Local vs API break-even months, avoiding heavy charting libraries to keep bundle size lean.",
+    "Added 3 realistic AI-infra presets (Solo Dev RTX 4090, Startup RAG 2x 5090, Burst Eval H100), Markdown brief copy, JSON export, lz-string URL-hash sharing, and direct handoff link to Local LLM VRAM & KV Cache Lab."
+  ],
+  "launch_drafts": {
+    "x": "Built an offline GPU Cloud vs. Local Hardware ROI Calculator: compare 36-month TCO across buying GPUs (load/idle watts, electricity, resale), renting cloud GPUs (+ storage), and token APIs with exact break-even months. Zero login: https://trend-tool-factory.pages.dev/tools/gpu-cloud-vs-local-roi/",
+    "hn": "Show HN: Offline GPU Cloud vs. Local LLM Hardware 36-Month ROI Calculator",
+    "reddit": "I built a 100% client-side GPU Cloud vs. Local Hardware TCO calculator that includes load/idle power draw, electricity rates, persistent cloud volume fees, 36m resale value, and token API break-even months — plus exportable Markdown decision briefs."
+  }
+}

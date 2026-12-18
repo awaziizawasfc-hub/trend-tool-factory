@@ -78,6 +78,7 @@ npx tsx scripts/collect-metrics.mjs --out .tmp/metrics-brief.json
 ```
 
 Inspect `.tmp/metrics-brief.json` (`status`, `categoryPerformance`, `topTools`, `monetizationCandidates`, `guidance`):
+- **Hard vertical constraint (`LLM Ops Lab` pivot)**: Score ONLY **Local LLM & AI Infrastructure** candidates (VRAM/KV cache, quantization, inference speed, GPU cloud vs local TCO, RAG/token cost, `llama.cpp`/`vLLM`/`Ollama`/`MLX` configs, batch eval sizing). Immediately skip/deprioritize off-vertical general developer topics even if popular on HN.
 - When `status === "active"`, **favor `double-down` categories**, build adjacent workflow companions for `monetizationCandidates`, and **avoid `deprioritize` categories** (high views with low engagement and zero Pro demand).
 - When `status === "cold-start"` (or if the endpoint is temporarily unreachable), follow the guidance to prioritize high-willingness-to-pay B2B developer, AI-infrastructure, security/compliance, and data-engineering tools with clear Pro/Bulk/API upgrade paths.
 - Mention explicitly in `data/tools/<slug>.json`'s `why_selected` field how `.tmp/metrics-brief.json` informed the selection.
@@ -138,7 +139,7 @@ Evaluate up to the top 5 distinct, non-banned candidates using the 100-point ide
 | `client_fit` | 20 | Solvable 100% offline in the browser with zero external requests or keys |
 | `uniqueness` | 20 | Clear differentiation vs existing `data/tools/*.json` and generic wrappers |
 | `shareability_seo` | 20 | High search intent, shareable compressed URL state/export, HN/Reddit fit |
-| `monetization` | 15 | Clear B2B / DevOps / AI-infra / data-engineering willingness to pay (`Pro $9/mo`, `Team/API $29/mo`, or sponsor placement) |
+| `monetization` | 15 | Clear AI-infra / MLOps / DevOps buyer fit supporting the `$19 one-time` Pro CLI Pack or `$29/mo` Team CI upgrade on `/pro/` |
 
 Ensure `ideation_score === real_pain + client_fit + uniqueness + shareability_seo + monetization`. When `metrics-brief.json` reports `status: "active"`, apply a strict tie-breaker in favor of `double-down` categories and `monetizationCandidates`, and do NOT pick `deprioritize` categories unless there is an exceptional verified pain signal.
 

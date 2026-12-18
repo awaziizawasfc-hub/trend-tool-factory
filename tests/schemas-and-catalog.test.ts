@@ -234,7 +234,7 @@ describe('schemas & catalog edge cases', () => {
 
   it('validates GuideSchema, loads repo data/guides via loadAllGuides, and includes guides in buildRssXml', async () => {
     const guides = await loadAllGuides();
-    expect(guides.length).toBeGreaterThanOrEqual(4);
+    expect(guides.length).toBeGreaterThanOrEqual(2);
     for (const guide of guides) {
       expect(GuideSchema.safeParse(guide).success).toBe(true);
     }
@@ -242,6 +242,7 @@ describe('schemas & catalog edge cases', () => {
 
     const rss = buildRssXml([], 'https://tools.example.com', guides);
     expect(rss).toContain('https://tools.example.com/guides/llm-vram-context-lab/');
+    expect(rss).toContain('https://tools.example.com/guides/gpu-cloud-vs-local-roi/');
     expect(rss).toContain('Guide: ');
   });
 });

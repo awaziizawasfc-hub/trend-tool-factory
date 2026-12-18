@@ -1,0 +1,17 @@
+{
+  "slug": "gpu-cloud-vs-local-roi",
+  "title": "Buy GPUs, Rent Cloud, or Call a Token API? The 36-Month LLM Break-Even Math",
+  "description": "How duty cycle, load vs. idle power draw, cloud storage fees, and hardware resale shift the break-even month between local LLM rigs, cloud GPUs, and per-token APIs.",
+  "tool_slug": "gpu-cloud-vs-local-roi",
+  "keywords": [
+    "gpu-roi",
+    "cloud-vs-local-llm",
+    "gpu-tco",
+    "inference-cost",
+    "electricity-cost",
+    "token-api-pricing"
+  ],
+  "published_at": "2026-12-19T07:10:00Z",
+  "reading_minutes": 4,
+  "body_markdown": "Debates over buying local GPUs versus renting cloud instances usually fixate on headline numbers — `$0.59/hr` vs `$3,400 upfront`. In practice, **duty cycle (active hours per day)** determines the winner more than hardware price alone.\n\nBelow is the exact TCO model we use to evaluate self-hosted open-weight LLM deployments over a 12–36 month horizon.\n\n## 1. Local Hardware Cost Is More Than CapEx\n\nA realistic local monthly operating cost includes **both** active inference draw and the idle hours the machine stays powered on:\n\n```text\nmonthly_kwh = ((load_watts × active_hours + idle_watts × (24 - active_hours)) / 1000) × 30.4375\nlocal_monthly_opex = monthly_kwh × electricity_rate + monthly_overhead\n```\n\nAdd modest monthly overhead for cooling, replacement fans, or colocation if applicable. At month 36, hardware still retains a partial resale value (typically 25%–35% for high-demand VRAM cards), reducing net TCO — though conservative budgets should always check **gross TCO first**.\n\n## 2. Cloud GPU Bills Quietly Accumulate Volume Storage\n\nBurst workloads (`1–3 hours/day`) heavily favor rented cloud GPUs, even at `$2–$3/hr`. Just remember to include persistent network volume storage for cached weights and checkpoints (`$15–$60/mo`), which accrues every hour even when the GPU container is stopped.\n\n## 3. When Token APIs Still Win\n\nFor spiky traffic, low total token volume, or frontier reasoning tasks, pay-per-token APIs eliminate CapEx, idle power, and on-call maintenance completely. Local rigs only overtake token APIs when **sustained monthly output volume** pushes API spend past your monthly power + amortized hardware cost.\n\n## 4. Pair Cost Math With Exact VRAM Sizing\n\nBefore ordering hardware or booking a GPU node, verify that your target model and context window actually fit without unexpected CPU offload:\n\n1. Model weights, GQA/MLA/SWA KV cache, and `-ngl` fit in **[Local LLM VRAM & KV Cache Lab](/tools/llm-vram-context-lab/)**\n2. Compare 12- and 36-month break-even curves in **[GPU Cloud vs. Local Hardware ROI Calculator](/tools/gpu-cloud-vs-local-roi/)**\n3. Share the compressed URL hash or copy the Markdown brief straight into your team's architecture doc."
+}

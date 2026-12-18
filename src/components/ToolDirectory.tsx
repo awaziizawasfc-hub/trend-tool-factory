@@ -77,7 +77,7 @@ export default function ToolDirectory({ tools }: ToolDirectoryProps) {
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="e.g. cron, timezone, dst, converter..."
+                placeholder="e.g. vram, gguf, gpu, roi, kv-cache, ollama..."
                 className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-background)] py-2.5 pl-9 pr-3 text-sm text-[var(--color-foreground)] placeholder:text-[var(--color-muted-foreground)] ui-transition focus:border-[var(--color-accent)]"
               />
             </div>

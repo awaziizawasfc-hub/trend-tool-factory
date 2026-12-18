@@ -1,0 +1,127 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import MonetizationCard from '../components/MonetizationCard.astro';
+import { SITE_CONFIG } from '../config/site';
+
+const checkoutUrl = SITE_CONFIG.checkoutUrl.trim();
+---
+
+<BaseLayout
+  title="Pro CLI & AI-Infra Pack"
+  description="One-time $19 Pro CLI & benchmark pack and $29/mo Team CI license for LLM Ops Lab — automate local LLM VRAM sizing, GPU ROI reports, and inference budget checks offline."
+  canonicalPath="/pro"
+>
+  <header class="mb-8 space-y-4 border-b border-[var(--color-border-subtle)] pb-6">
+    <div class="inline-flex items-center gap-2 rounded-md border border-[var(--color-accent)] bg-[var(--color-card)] px-3 py-1 font-mono-data text-xs text-[var(--color-accent)]">
+      <span>Checkout-Ready Offer</span>
+      <span aria-hidden="true">/</span>
+      <span>100% Local &amp; Privacy-First</span>
+    </div>
+
+    <h1 class="text-2xl font-bold tracking-tight text-[var(--color-foreground)] sm:text-3xl">
+      LLM Ops Lab Pro Pack &amp; Team CI
+    </h1>
+
+    <p class="max-w-3xl text-base leading-relaxed text-[var(--color-muted-foreground)]">
+      Every browser calculator on {SITE_CONFIG.name} stays free and offline forever. Upgrade when you want deterministic CLI batch sweeps, reproducible hardware benchmark templates, and automated CI cost/VRAM gates for your engineering team.
+    </p>
+  </header>
+
+  <section aria-label="Pricing tiers" class="mb-10 grid grid-cols-1 gap-5 md:grid-cols-3">
+    <article class="flex flex-col justify-between rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-card)] p-6">
+      <div>
+        <p class="font-mono-data text-xs uppercase tracking-wider text-[var(--color-muted-foreground)]">
+          Browser Core
+        </p>
+        <h2 class="mt-2 text-2xl font-bold text-[var(--color-foreground)]">$0</h2>
+        <p class="mt-2 text-sm text-[var(--color-muted-foreground)]">
+          Full single-model interactive sizing and ROI modeling directly in your browser.
+        </p>
+        <ul class="mt-5 space-y-2.5 text-sm text-[var(--color-foreground)]">
+          <li>All offline browser calculators &amp; guides</li>
+          <li>Pasted HuggingFace <code class="font-mono-data text-xs">config.json</code> local parsing</li>
+          <li>Shareable compressed URL-hash links</li>
+          <li>Zero login, zero telemetry of your inputs</li>
+        </ul>
+      </div>
+      <a
+        href="/"
+        class="mt-6 inline-flex items-center justify-center rounded-md border border-[var(--color-border)] px-4 py-2.5 text-sm font-semibold text-[var(--color-foreground)] ui-transition hover:border-[var(--color-accent)]"
+      >
+        Use free tools
+      </a>
+    </article>
+
+    <article class="flex flex-col justify-between rounded-lg border-2 border-[var(--color-accent)] bg-[var(--color-card)] p-6">
+      <div>
+        <div class="flex items-center justify-between gap-2">
+          <p class="font-mono-data text-xs uppercase tracking-wider text-[var(--color-accent)]">
+            Pro Pack
+          </p>
+          <span class="rounded bg-[var(--color-muted)] px-2 py-0.5 font-mono-data text-xs text-[var(--color-accent)]">
+            No Subscription
+          </span>
+        </div>
+        <h2 class="mt-2 text-2xl font-bold text-[var(--color-foreground)]">
+          {SITE_CONFIG.proPriceLabel}
+        </h2>
+        <p class="mt-2 text-sm text-[var(--color-muted-foreground)]">
+          Downloadable local CLI toolkit &amp; reference benchmark pack for individual AI engineers.
+        </p>
+        <ul class="mt-5 space-y-2.5 text-sm text-[var(--color-foreground)]">
+          <li>Offline Node/Python CLI for multi-model VRAM &amp; ROI batch sweeps</li>
+          <li>Curated GPU hardware &amp; cloud pricing JSON sheets (updated regularly)</li>
+          <li>Ready-to-run <code class="font-mono-data text-xs">llama-server</code> / <code class="font-mono-data text-xs">vLLM</code> / <code class="font-mono-data text-xs">Ollama</code> sizing templates</li>
+          <li>Exportable executive Markdown &amp; CSV TCO decision briefs</li>
+        </ul>
+      </div>
+      {
+        checkoutUrl ? (
+          <a
+            href={checkoutUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="mt-6 inline-flex items-center justify-center rounded-md bg-[var(--color-accent)] px-4 py-2.5 text-sm font-semibold text-[var(--color-on-accent)] ui-transition hover:bg-[var(--color-accent-hover)]"
+          >
+            Buy Pro Pack ({SITE_CONFIG.proPriceLabel})
+          </a>
+        ) : (
+          <a
+            href="#pro-demand-heading"
+            class="mt-6 inline-flex items-center justify-center rounded-md bg-[var(--color-accent)] px-4 py-2.5 text-sm font-semibold text-[var(--color-on-accent)] ui-transition hover:bg-[var(--color-accent-hover)]"
+          >
+            Reserve Early Access ({SITE_CONFIG.proPriceLabel})
+          </a>
+        )
+      }
+    </article>
+
+    <article class="flex flex-col justify-between rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-card)] p-6">
+      <div>
+        <p class="font-mono-data text-xs uppercase tracking-wider text-[var(--color-muted-foreground)]">
+          Team &amp; CI License
+        </p>
+        <h2 class="mt-2 text-2xl font-bold text-[var(--color-foreground)]">
+          {SITE_CONFIG.teamPriceLabel}
+        </h2>
+        <p class="mt-2 text-sm text-[var(--color-muted-foreground)]">
+          Automated PR checks and shared infrastructure sizing standards for AI engineering teams.
+        </p>
+        <ul class="mt-5 space-y-2.5 text-sm text-[var(--color-foreground)]">
+          <li>Everything in Pro Pack for up to 10 engineers</li>
+          <li>GitHub Action gate flagging VRAM / token-budget regressions in PRs</li>
+          <li>Custom private GPU fleet &amp; electricity/cloud rate profiles</li>
+          <li>Priority architecture support &amp; custom calculator requests</li>
+        </ul>
+      </div>
+      <a
+        href="#pro-demand-heading"
+        class="mt-6 inline-flex items-center justify-center rounded-md border border-[var(--color-border)] px-4 py-2.5 text-sm font-semibold text-[var(--color-foreground)] ui-transition hover:border-[var(--color-accent)]"
+      >
+        Request Team License
+      </a>
+    </article>
+  </section>
+
+  <MonetizationCard slug="llm-ops-lab-pro" title="LLM Ops Lab Pro Pack" />
+</BaseLayout>

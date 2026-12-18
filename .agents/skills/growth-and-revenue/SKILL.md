@@ -17,21 +17,20 @@ Use this skill during Step 2.5/2.6 (Boardroom Meeting), Step 4 (Candidate Scorin
   3. `cta_clicks` (commercial intent / clicking Pro or Team waitlist)
   4. `pro_requests` (hard demand signal / submitted email or upgrade request)
 
-## 2. High-WTP B2B Tool Archetypes
-Prioritize pain points where teams already lose real engineering hours or face production incidents:
+## 2. Active Vertical (`LLM Ops Lab`) & High-WTP Archetypes
+Since the `2026-12-19` boardroom pivot, **100% of builds target Local LLM & AI Infrastructure** so every tool, SEO guide, and GitHub Release compounds one tight topical cluster:
 
-- **Cost & capacity planning**: LLM VRAM/context/throughput sizing, cloud egress/storage estimators, CI/CD runner cost calculators.
-- **Security & compliance debugging**: CSP/CORS/cookie header triage, IAM/RBAC policy diffing, secret/PII redaction validators, SBOM/license checks.
-- **Data & config reliability**: CSV/JSON/YAML ambiguity triage, cron/schedule conflict checks, regex/SQL/migration risk analyzers.
-- **Avoid low-WTP commodities**: Generic Base64/UUID/case converters, lorem ipsum generators, or thin wrappers with zero B2B budget.
+- **Cost & capacity planning**: LLM VRAM/context/KV-cache sizing, GPU cloud vs. local hardware ROI/TCO, inference throughput/concurrency planners, RAG embedding & token budget calculators.
+- **Serving & config reliability**: `llama-server` / `vLLM` / `Ollama` / `MLX` flag builders, quantization comparison matrices, context-window & batch-size regression checks, HuggingFace `config.json` inspectors.
+- **Avoid off-vertical sprawl**: Do NOT build generic CSV cleaners, cron parsers, Base64/UUID utilities, or unrelated web dev toys.
 
-## 3. Free-Core → Paid-Wedge Monetization Ladder
-Keep the single-file, client-side browser core genuinely free and privacy-first, and frame clear paid upgrades that require server/automation/team workflows:
+## 3. Free-Core → Checkout-Ready Paid Ladder (`/pro/`)
+Keep the single-model browser calculators genuinely free and offline, and funnel commercial intent straight to `/pro/`:
 
-- **Free Browser Core (`$0`)**: Single item/paste, instant offline analysis, copy/export/share hash URL.
-- **Pro (`$9/mo`)**: Saved team presets, batch/multi-file audits, historical diff reports, exportable compliance PDFs/reports.
-- **Team / API / CI (`$29/mo`)**: CLI runner, GitHub Action PR gate, shared rule packs, REST API / webhooks, priority support.
-- **Alternative wedges** (if a pivot warrants it): One-time paid templates/packs (`$19–$49`), GitHub Sponsors, or contextual dev-tool sponsorship.
+- **Free Browser Core (`$0`)**: Single-model/scenario offline sizing, copy Markdown brief, export JSON, shareable `lz-string` URL hash.
+- **Pro Pack (`$19 one-time`, no subscription)**: Offline Node/Python CLI for batch sweeps, curated GPU/cloud pricing sheets, ready-to-run `llama-server`/`vLLM`/`Ollama` templates, executive TCO reports. *(Connect directly by setting `SITE_CONFIG.checkoutUrl` in `src/config/site.ts` once payment rails go live in Jan 2027.)*
+- **Team / CI License (`$29/mo`)**: GitHub Action VRAM & token-budget PR gates, shared fleet/electricity rate profiles, priority support.
+- **Sponsor**: Contextual GPU cloud / inference provider placement.
 
 ## 4. Distribution, SEO & Social Preview Cards (`1200x630` OG)
 Every shipped tool must be immediately shareable on X, Hacker News, Reddit, Slack, and Discord:

@@ -23,6 +23,7 @@ export const GET: APIRoute = async ({ site }) => {
   const entries = [
     `  <url>\n    <loc>${escapeXml(`${baseUrl}/`)}</loc>\n    <lastmod>${escapeXml(latestDate)}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>`,
     `  <url>\n    <loc>${escapeXml(`${baseUrl}/guides/`)}</loc>\n    <lastmod>${escapeXml(latestGuideDate ?? latestDate)}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.8</priority>\n  </url>`,
+    `  <url>\n    <loc>${escapeXml(`${baseUrl}/pro/`)}</loc>\n    <lastmod>${escapeXml(latestDate)}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>`,
     `  <url>\n    <loc>${escapeXml(`${baseUrl}/boardroom/`)}</loc>\n    <lastmod>${escapeXml(latestDate)}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.7</priority>\n  </url>`,
     ...tools.map((tool) => {
       const lastmod = tool.created_at.slice(0, 10);
