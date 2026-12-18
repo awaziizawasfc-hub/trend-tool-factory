@@ -57,8 +57,19 @@ describe('ci-guardrails', () => {
     expect(validateChangedPaths('factory/2026-12-16-cron-human-lab', [
       'src/tools/cron-human-lab/index.tsx',
       'data/tools/cron-human-lab.json',
+      'data/meetings/2026-12-16.json',
       'public/previews/cron-human-lab/desktop.png',
-    ])).toEqual({ ok: true, kind: 'tool', slug: 'cron-human-lab', errors: [] });
+    ])).toEqual({
+      ok: true,
+      kind: 'tool',
+      slug: 'cron-human-lab',
+      date: '2026-12-16',
+      errors: [],
+    });
+    expect(
+      validateChangedPaths('factory/2026-12-16-cron-human-lab', ['data/meetings/2026-12-15.json'])
+        .ok,
+    ).toBe(false);
 
     expect(validateChangedPaths('factory/2026-12-16-cron-human-lab', ['package.json']).ok).toBe(false);
     expect(validateChangedPaths('factory/2026-12-16-cron-human-lab', ['.github/workflows/factory-pr.yml']).ok).toBe(false);
@@ -70,8 +81,43 @@ describe('ci-guardrails', () => {
     expect(validateChangedPaths('factory-log/2026-12-16', [
       'data/rejected/2026-12-16-tax-bot.json',
       'data/runs/2026-12-16.json',
-    ])).toEqual({ ok: true, kind: 'log', errors: [] });
+      'data/meetings/2026-12-16.json',
+    ])).toEqual({ ok: true, kind: 'log', date: '2026-12-16', errors: [] });
     expect(validateChangedPaths('factory-log/2026-12-16', ['src/tools/x/index.tsx']).ok).toBe(false);
+  });
+
+  it('allows strategic pivot paths on factory-pivot/YYYY-MM-DD-<slug> while blocking security/infra files', () => {
+    expect(
+      validateChangedPaths('factory-pivot/2026-12-29-b2b-ai-cost-suite', [
+        'data/meetings/2026-12-29.json',
+        'src/pages/index.astro',
+        'src/pages/boardroom.astro',
+        'src/config/site.ts',
+        'AGENTS.md',
+        '.agents/skills/factory-cycle/SKILL.md',
+      ]),
+    ).toEqual({
+      ok: true,
+      kind: 'pivot',
+      slug: 'b2b-ai-cost-suite',
+      date: '2026-12-29',
+      errors: [],
+    });
+
+    for (const forbidden of [
+      'package.json',
+      'package-lock.json',
+      'public/_headers',
+      '.github/workflows/factory-pr.yml',
+      'scripts/ci-validate.mjs',
+      'src/lib/ci-guardrails.ts',
+      '.agents/environment.json',
+    ]) {
+      expect(
+        validateChangedPaths('factory-pivot/2026-12-29-b2b-ai-cost-suite', [forbidden]).ok,
+        `Expected pivot branch to block ${forbidden}`,
+      ).toBe(false);
+    }
   });
 
   it('blocks direct and obfuscated network/eval calls while allowing <a href> provenance links', () => {
@@ -113,6 +159,12 @@ describe('ci-guardrails', () => {
     expect(decideReleaseAction({ kind: 'tool', hardGatesPassed: true, ideationScore: 85, ciQualityScore: 69, autoMergeEnabled: true }))
       .toMatchObject({ action: 'fail', label: 'ci-failed' });
     expect(decideReleaseAction({ kind: 'tool', hardGatesPassed: false, ideationScore: 95, ciQualityScore: 95, autoMergeEnabled: true }))
+      .toMatchObject({ action: 'fail', label: 'ci-failed' });
+    expect(decideReleaseAction({ kind: 'pivot', hardGatesPassed: true, autoMergeEnabled: false }))
+      .toMatchObject({ action: 'label-only', label: 'ready-for-review' });
+    expect(decideReleaseAction({ kind: 'pivot', hardGatesPassed: true, autoMergeEnabled: true }).action)
+      .toBe('auto-merge');
+    expect(decideReleaseAction({ kind: 'pivot', hardGatesPassed: false, autoMergeEnabled: true }))
       .toMatchObject({ action: 'fail', label: 'ci-failed' });
   });
 });

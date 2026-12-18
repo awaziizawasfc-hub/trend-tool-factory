@@ -51,7 +51,9 @@ describe('workflows & repo-embedded brain', () => {
   it('validates factory-pr.yml and factory-cleanup.yml YAML, Node 24, triggers, Phase A/B switch, and labels', () => {
     const prRaw = readFileSync('.github/workflows/factory-pr.yml', 'utf8');
     const prDoc = loadYaml(prRaw) as Record<string, any>;
-    expect(prDoc.on.push.branches).toEqual(expect.arrayContaining(['factory/**', 'factory-log/**']));
+    expect(prDoc.on.push.branches).toEqual(
+      expect.arrayContaining(['factory/**', 'factory-log/**', 'factory-pivot/**']),
+    );
     expect(prDoc.permissions).toEqual(
       expect.objectContaining({ contents: 'write', 'pull-requests': 'write' }),
     );
@@ -80,6 +82,10 @@ describe('workflows & repo-embedded brain', () => {
 
     const skillMd = readFileSync('.agents/skills/factory-cycle/SKILL.md', 'utf8');
     expect(skillMd).toMatch(/git diff\s+--no-renames\s+--name-only/);
+    expect(skillMd).toContain('Boardroom Meeting');
+    expect(skillMd).toContain('2027-01-19');
+    expect(skillMd).toContain('factory-pivot/');
+    expect(readFileSync('AGENTS.md', 'utf8')).toContain('2027-01-19');
 
     const repoRegexMatch = skillMd.match(/u\.match\(\/(.+?)\/\)/);
     expect(repoRegexMatch).toBeTruthy();

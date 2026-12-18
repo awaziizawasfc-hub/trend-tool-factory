@@ -2,8 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ToolMetaSchema, RejectedTopicSchema, RunLogSchema } from '../src/lib/schemas';
-import { loadAllTools, loadRejectedTopics, filterTools, buildRegistryJson, buildRssXml } from '../src/lib/catalog';
+import {
+  MeetingMinutesSchema,
+  ToolMetaSchema,
+  RejectedTopicSchema,
+  RunLogSchema,
+} from '../src/lib/schemas';
+import {
+  loadAllMeetings,
+  loadAllTools,
+  loadRejectedTopics,
+  filterTools,
+  buildRegistryJson,
+  buildRssXml,
+} from '../src/lib/catalog';
 
 describe('schemas & catalog', () => {
   it('validates valid ToolMeta and rejects invalid slug or out-of-range ideation_score', () => {
@@ -208,5 +220,13 @@ describe('schemas & catalog edge cases', () => {
       expect(ToolMetaSchema.safeParse({ ...baseTool, source_url: unsafeUrl }).success).toBe(false);
       expect(RejectedTopicSchema.safeParse({ ...baseRejected, source_url: unsafeUrl }).success).toBe(false);
     }
+  });
+
+  it('validates MeetingMinutesSchema and loads repo data/meetings via loadAllMeetings', async () => {
+    const meetings = await loadAllMeetings();
+    expect(meetings.length).toBeGreaterThanOrEqual(1);
+    expect(meetings[0].date).toBe('2026-12-19');
+    expect(MeetingMinutesSchema.safeParse(meetings[0]).success).toBe(true);
+    await expect(loadAllMeetings(join(tmpdir(), 'nonexistent-meetings-dir-xyz'))).resolves.toEqual([]);
   });
 });

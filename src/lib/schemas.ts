@@ -75,7 +75,42 @@ export const RunLogSchema = z.object({
   created_at: z.iso.datetime({ offset: true }),
 });
 
+export const MeetingPerspectiveSchema = z.object({
+  verdict: z.string().min(1),
+  critique: z.string().min(1),
+  action: z.string().min(1),
+});
+
+/**
+ * Schema for daily pre-work company boardroom meeting minutes stored in `data/meetings/YYYY-MM-DD.json`.
+ */
+export const MeetingMinutesSchema = z.object({
+  date: z.string().regex(ISO_DATE_REGEX, 'Date must be YYYY-MM-DD'),
+  days_remaining: z.number().int().min(0).max(365),
+  metrics_snapshot: z.object({
+    views: z.number().int().min(0),
+    engaged: z.number().int().min(0),
+    cta_clicks: z.number().int().min(0),
+    pro_requests: z.number().int().min(0),
+    tool_count: z.number().int().min(0),
+  }),
+  perspectives: z.object({
+    ceo: MeetingPerspectiveSchema,
+    growth: MeetingPerspectiveSchema,
+    product: MeetingPerspectiveSchema,
+    monetization: MeetingPerspectiveSchema,
+    skeptic: MeetingPerspectiveSchema,
+  }),
+  decision: z.enum(['continue', 'refine', 'pivot']),
+  active_strategy: z.string().min(1),
+  today_action: z.enum(['build-tool', 'pivot-site', 'skip']),
+  pivot_summary: z.string().min(1).optional(),
+  created_at: z.iso.datetime({ offset: true }),
+});
+
 export type RubricBreakdown = z.infer<typeof RubricBreakdownSchema>;
 export type ToolMeta = z.infer<typeof ToolMetaSchema>;
 export type RejectedTopic = z.infer<typeof RejectedTopicSchema>;
 export type RunLog = z.infer<typeof RunLogSchema>;
+export type MeetingPerspective = z.infer<typeof MeetingPerspectiveSchema>;
+export type MeetingMinutes = z.infer<typeof MeetingMinutesSchema>;

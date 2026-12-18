@@ -1,9 +1,12 @@
 import path from 'node:path';
 
+export type BranchKind = 'tool' | 'log' | 'pivot' | 'invalid';
+
 export interface PathValidationResult {
   ok: boolean;
-  kind: 'tool' | 'log' | 'invalid';
+  kind: BranchKind;
   slug?: string;
+  date?: string;
   errors: string[];
 }
 
@@ -19,7 +22,7 @@ export interface SecurityScanResult {
 }
 
 export interface ReleaseDecisionInput {
-  kind: 'tool' | 'log';
+  kind: 'tool' | 'log' | 'pivot';
   hardGatesPassed: boolean;
   ideationScore?: number;
   ciQualityScore?: number;
@@ -32,8 +35,35 @@ export interface ReleaseDecision {
   reason: string;
 }
 
-const TOOL_BRANCH_REGEX = /^factory\/\d{4}-\d{2}-\d{2}-([a-z0-9]+(?:-[a-z0-9]+)*)$/;
-const LOG_BRANCH_REGEX = /^factory-log\/\d{4}-\d{2}-\d{2}$/;
+const TOOL_BRANCH_REGEX = /^factory\/(\d{4}-\d{2}-\d{2})-([a-z0-9]+(?:-[a-z0-9]+)*)$/;
+const LOG_BRANCH_REGEX = /^factory-log\/(\d{4}-\d{2}-\d{2})$/;
+const PIVOT_BRANCH_REGEX = /^factory-pivot\/(\d{4}-\d{2}-\d{2})-([a-z0-9]+(?:-[a-z0-9]+)*)$/;
+
+const PIVOT_FORBIDDEN_EXACT = new Set([
+  'package.json',
+  'package-lock.json',
+  'public/_headers',
+  'scripts/ci-validate.mjs',
+  'src/lib/ci-guardrails.ts',
+  '.agents/environment.json',
+  'astro.config.mjs',
+  'tsconfig.json',
+  'vitest.config.ts',
+]);
+
+const PIVOT_ALLOWED_EXACT = new Set(['AGENTS.md']);
+
+function isPivotPathAllowed(normalizedPath: string): boolean {
+  if (PIVOT_FORBIDDEN_EXACT.has(normalizedPath)) return false;
+  if (normalizedPath.startsWith('.github/')) return false;
+  if (PIVOT_ALLOWED_EXACT.has(normalizedPath)) return true;
+  return (
+    normalizedPath.startsWith('src/') ||
+    normalizedPath.startsWith('data/') ||
+    normalizedPath.startsWith('public/') ||
+    normalizedPath.startsWith('.agents/skills/')
+  );
+}
 
 interface SecurityRule {
   rule: string;
@@ -117,15 +147,28 @@ function normalizeSafeRepoPath(rawPath: string): { ok: true; normalized: string 
   return { ok: true, normalized: posixPath };
 }
 
-function isPathAllowedForKind(normalizedPath: string, kind: 'tool' | 'log', slug?: string): boolean {
+function isPathAllowedForKind(
+  normalizedPath: string,
+  kind: 'tool' | 'log' | 'pivot',
+  slug?: string,
+  date?: string,
+): boolean {
   if (kind === 'tool' && slug) {
     return (
       normalizedPath.startsWith(`src/tools/${slug}/`) ||
       normalizedPath === `data/tools/${slug}.json` ||
-      normalizedPath.startsWith(`public/previews/${slug}/`)
+      normalizedPath.startsWith(`public/previews/${slug}/`) ||
+      (date !== undefined && normalizedPath === `data/meetings/${date}.json`)
     );
   }
-  return normalizedPath.startsWith('data/rejected/') || normalizedPath.startsWith('data/runs/');
+  if (kind === 'pivot') {
+    return isPivotPathAllowed(normalizedPath);
+  }
+  return (
+    normalizedPath.startsWith('data/rejected/') ||
+    normalizedPath.startsWith('data/runs/') ||
+    normalizedPath.startsWith('data/meetings/')
+  );
 }
 
 /**
@@ -133,19 +176,30 @@ function isPathAllowedForKind(normalizedPath: string, kind: 'tool' | 'log', slug
  */
 export function validateChangedPaths(branchName: string, changedFiles: string[]): PathValidationResult {
   const toolMatch = TOOL_BRANCH_REGEX.exec(branchName);
-  let kind: 'tool' | 'log' | 'invalid';
+  const logMatch = LOG_BRANCH_REGEX.exec(branchName);
+  const pivotMatch = PIVOT_BRANCH_REGEX.exec(branchName);
+  let kind: BranchKind;
   let slug: string | undefined;
+  let date: string | undefined;
 
   if (toolMatch) {
     kind = 'tool';
-    slug = toolMatch[1];
-  } else if (LOG_BRANCH_REGEX.test(branchName)) {
+    date = toolMatch[1];
+    slug = toolMatch[2];
+  } else if (pivotMatch) {
+    kind = 'pivot';
+    date = pivotMatch[1];
+    slug = pivotMatch[2];
+  } else if (logMatch) {
     kind = 'log';
+    date = logMatch[1];
   } else {
     return {
       ok: false,
       kind: 'invalid',
-      errors: [`Branch "${branchName}" must match factory/YYYY-MM-DD-<slug> or factory-log/YYYY-MM-DD`],
+      errors: [
+        `Branch "${branchName}" must match factory/YYYY-MM-DD-<slug>, factory-log/YYYY-MM-DD, or factory-pivot/YYYY-MM-DD-<slug>`,
+      ],
     };
   }
 
@@ -159,16 +213,16 @@ export function validateChangedPaths(branchName: string, changedFiles: string[])
         errors.push(normalized.error);
         continue;
       }
-      if (!isPathAllowedForKind(normalized.normalized, kind, slug)) {
+      if (!isPathAllowedForKind(normalized.normalized, kind, slug, date)) {
         errors.push(`Disallowed path "${rawPath}" for ${kind} branch "${branchName}"`);
       }
     }
   }
 
-  if (kind === 'tool') {
-    return { ok: errors.length === 0, kind, slug, errors };
+  if (kind === 'tool' || kind === 'pivot') {
+    return { ok: errors.length === 0, kind, slug, date, errors };
   }
-  return { ok: errors.length === 0, kind, errors };
+  return { ok: errors.length === 0, kind, date, errors };
 }
 
 function isTypeScriptFunctionTypeAnnotation(
@@ -255,6 +309,20 @@ export function decideReleaseAction(input: ReleaseDecisionInput): ReleaseDecisio
     return {
       action: 'auto-merge',
       reason: 'Factory log passed hard gates',
+    };
+  }
+
+  if (input.kind === 'pivot') {
+    if (!input.autoMergeEnabled) {
+      return {
+        action: 'label-only',
+        label: 'ready-for-review',
+        reason: 'Phase A manual review mode for strategic pivot (AUTO_MERGE_ENABLED=false)',
+      };
+    }
+    return {
+      action: 'auto-merge',
+      reason: 'Phase B strategic pivot approved after passing all hard gates, tests, build, and boardroom schema',
     };
   }
 

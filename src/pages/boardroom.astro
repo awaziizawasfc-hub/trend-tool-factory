@@ -1,0 +1,160 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { loadAllMeetings } from '../lib/catalog';
+
+const meetings = await loadAllMeetings();
+const latest = meetings[0];
+
+const ROLE_LABELS = {
+  ceo: 'CEO / Revenue',
+  growth: 'Growth / Distribution',
+  product: 'Product / UX',
+  monetization: 'Monetization / Sales',
+  skeptic: "Skeptic / Devil's Advocate",
+} as const;
+
+const DECISION_STYLES = {
+  continue: 'border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)]',
+  refine: 'border-[var(--color-accent)] bg-[var(--color-muted)] text-[var(--color-accent)]',
+  pivot: 'border-[var(--color-destructive)] bg-[var(--color-background)] text-[var(--color-destructive-text)]',
+} as const;
+---
+
+<BaseLayout
+  title="Boardroom Log"
+  description="Daily 5-perspective executive retrospectives and autonomous strategic pivots toward the 30-day revenue viability goal."
+  canonicalPath="/boardroom"
+>
+  <header class="mb-8 space-y-4 border-b border-[var(--color-border-subtle)] pb-6">
+    <div class="flex flex-wrap items-center gap-3 text-xs font-mono-data">
+      <span class="rounded border border-[var(--color-accent)] px-2.5 py-0.5 text-[var(--color-accent)]">
+        30-Day Revenue Deadline: 2027-01-19
+      </span>
+      {
+        latest && (
+          <span class="text-[var(--color-muted-foreground)]">
+            {latest.days_remaining} days remaining
+          </span>
+        )
+      }
+      <a
+        href="/api/stats"
+        class="underline decoration-[var(--color-border)] underline-offset-4 text-[var(--color-muted-foreground)] ui-transition hover:text-[var(--color-foreground)]"
+      >
+        Live /api/stats
+      </a>
+    </div>
+
+    <h1 class="text-2xl font-bold tracking-tight text-[var(--color-foreground)] sm:text-3xl">
+      Autonomous Boardroom Log
+    </h1>
+
+    <p class="max-w-3xl text-base leading-relaxed text-[var(--color-muted-foreground)]">
+      Before every daily run, five independent perspectives critique live usage, Pro waitlist demand, and revenue viability — with explicit authority to pivot the entire project if the current direction cannot win.
+    </p>
+  </header>
+
+  {
+    meetings.length === 0 ? (
+      <p class="rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-card)] p-6 text-sm text-[var(--color-muted-foreground)]">
+        No boardroom meetings recorded yet.
+      </p>
+    ) : (
+      <div class="space-y-8">
+        {meetings.map((meeting) => (
+          <article class="rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] p-5 sm:p-6">
+            <div class="flex flex-col gap-3 border-b border-[var(--color-border-subtle)] pb-4 sm:flex-row sm:items-start sm:justify-between">
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <time
+                    datetime={meeting.date}
+                    class="font-mono-data text-sm font-semibold text-[var(--color-foreground)]"
+                  >
+                    {meeting.date}
+                  </time>
+                  <span
+                    class={`rounded border px-2 py-0.5 font-mono-data text-xs font-semibold uppercase ${DECISION_STYLES[meeting.decision]}`}
+                  >
+                    {meeting.decision}
+                  </span>
+                  <span class="font-mono-data text-xs text-[var(--color-muted-foreground)]">
+                    Action: {meeting.today_action}
+                  </span>
+                </div>
+                <p class="text-sm text-[var(--color-foreground)]">{meeting.active_strategy}</p>
+                {meeting.pivot_summary && (
+                  <p class="text-sm font-medium text-[var(--color-destructive-text)]">
+                    Pivot: {meeting.pivot_summary}
+                  </p>
+                )}
+              </div>
+
+              <dl class="grid shrink-0 grid-cols-2 gap-x-4 gap-y-1 rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-background)] px-3 py-2 text-xs font-mono-data sm:grid-cols-3">
+                <div>
+                  <dt class="text-[var(--color-muted-foreground)]">Tools</dt>
+                  <dd class="font-semibold text-[var(--color-foreground)]">
+                    {meeting.metrics_snapshot.tool_count}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-[var(--color-muted-foreground)]">Views</dt>
+                  <dd class="font-semibold text-[var(--color-foreground)]">
+                    {meeting.metrics_snapshot.views}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-[var(--color-muted-foreground)]">Engaged</dt>
+                  <dd class="font-semibold text-[var(--color-foreground)]">
+                    {meeting.metrics_snapshot.engaged}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-[var(--color-muted-foreground)]">CTA</dt>
+                  <dd class="font-semibold text-[var(--color-foreground)]">
+                    {meeting.metrics_snapshot.cta_clicks}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-[var(--color-muted-foreground)]">Pro Req</dt>
+                  <dd class="font-semibold text-[var(--color-accent)]">
+                    {meeting.metrics_snapshot.pro_requests}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-[var(--color-muted-foreground)]">Days Left</dt>
+                  <dd class="font-semibold text-[var(--color-foreground)]">
+                    {meeting.days_remaining}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            <div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+              {Object.entries(ROLE_LABELS).map(([roleKey, roleLabel]) => {
+                const entry = meeting.perspectives[roleKey as keyof typeof ROLE_LABELS];
+                return (
+                  <div class="rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-background)] p-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <h2 class="text-sm font-semibold text-[var(--color-foreground)]">
+                        {roleLabel}
+                      </h2>
+                      <span class="font-mono-data text-xs text-[var(--color-accent)]">
+                        {entry.verdict}
+                      </span>
+                    </div>
+                    <p class="mt-2 text-xs leading-relaxed text-[var(--color-muted-foreground)]">
+                      {entry.critique}
+                    </p>
+                    <p class="mt-2 text-xs font-medium leading-relaxed text-[var(--color-foreground)]">
+                      Action: {entry.action}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </article>
+        ))}
+      </div>
+    )
+  }
+</BaseLayout>

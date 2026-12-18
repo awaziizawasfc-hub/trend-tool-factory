@@ -5,6 +5,7 @@ on:
     branches:
       - 'factory/**'
       - 'factory-log/**'
+      - 'factory-pivot/**'
 
 permissions:
   contents: write
@@ -78,12 +79,12 @@ jobs:
           '
 
       - name: Install Playwright Chromium
-        if: steps.initial.outputs.kind == 'tool' && steps.initial.outputs.initial_passed == 'true'
+        if: (steps.initial.outputs.kind == 'tool' || steps.initial.outputs.kind == 'pivot') && steps.initial.outputs.initial_passed == 'true'
         run: npx playwright install chromium --with-deps
 
       - name: Run tests, typecheck, and production build
         id: tool_checks
-        if: steps.initial.outputs.kind == 'tool' && steps.initial.outputs.initial_passed == 'true'
+        if: (steps.initial.outputs.kind == 'tool' || steps.initial.outputs.kind == 'pivot') && steps.initial.outputs.initial_passed == 'true'
         run: |
           set +e
           FAILED_STEPS=()
@@ -116,13 +117,22 @@ jobs:
           fi
 
       - name: Verify built tool with Playwright + axe-core and finalize decision
-        if: steps.initial.outputs.kind == 'tool' && steps.initial.outputs.initial_passed == 'true' && steps.tool_checks.outputs.build_ok == 'true'
+        if: (steps.initial.outputs.kind == 'tool' || steps.initial.outputs.kind == 'pivot') && steps.initial.outputs.initial_passed == 'true' && steps.tool_checks.outputs.build_ok == 'true'
         env:
+          TOOL_KIND: ${{ steps.initial.outputs.kind }}
           TOOL_SLUG: ${{ steps.initial.outputs.slug }}
           CHANGED_FILES: ${{ steps.changes.outputs.changed_files }}
         run: |
           set +e
-          npx tsx scripts/verify-tool.mjs "$TOOL_SLUG" --out .tmp/verify.json
+          VERIFY_SLUG="$TOOL_SLUG"
+          if [ "$TOOL_KIND" = "pivot" ]; then
+            if [ -f "data/tools/cron-human-lab.json" ]; then
+              VERIFY_SLUG="cron-human-lab"
+            else
+              VERIFY_SLUG="$(ls data/tools/*.json 2>/dev/null | head -n 1 | xargs -r basename -s .json)"
+            fi
+          fi
+          npx tsx scripts/verify-tool.mjs "$VERIFY_SLUG" --out .tmp/verify.json
           VERIFY_EXIT=$?
           set -e
           if [ -s .tmp/verify.json ]; then
@@ -137,7 +147,7 @@ jobs:
               const initial = JSON.parse(fs.readFileSync(".tmp/ci-initial.json", "utf8"));
               const payload = {
                 ok: false,
-                kind: "tool",
+                kind: process.argv[3] || "tool",
                 slug: process.argv[1],
                 hardGatesPassed: false,
                 ...(initial.ideationScore !== undefined ? { ideationScore: initial.ideationScore } : {}),
@@ -148,7 +158,7 @@ jobs:
                 violations: [],
               };
               fs.writeFileSync(".tmp/ci-final.json", JSON.stringify(payload, null, 2) + "\n");
-            ' "$TOOL_SLUG" "$VERIFY_EXIT"
+            ' "$VERIFY_SLUG" "$VERIFY_EXIT" "$TOOL_KIND"
           fi
 
       - name: Create or update PR, apply labels, and execute Phase A/B release action
@@ -200,6 +210,19 @@ jobs:
               }
             }
 
+            let meetingMeta = null;
+            const meetingFile = changedFiles.find(
+              (f) => f.startsWith('data/meetings/') && f.endsWith('.json'),
+            );
+            if (meetingFile && fs.existsSync(meetingFile)) {
+              try {
+                const parsedMeeting = JSON.parse(fs.readFileSync(meetingFile, 'utf8'));
+                if (isPlainObject(parsedMeeting)) {
+                  meetingMeta = parsedMeeting;
+                }
+              } catch {}
+            }
+
             const FACTORY_LABELS = [
               {
                 name: 'ready-for-review',
@@ -215,6 +238,11 @@ jobs:
                 name: 'ci-failed',
                 color: 'd93f0b',
                 description: 'Failed factory hard gates, security scan, or quality minimum',
+              },
+              {
+                name: 'pivot',
+                color: '7057ff',
+                description: 'Strategic pivot approved by the daily boardroom meeting',
               },
             ];
 
@@ -238,9 +266,11 @@ jobs:
             const prTitle =
               decision.kind === 'tool' && decision.slug
                 ? `feat(tool): ${safeMetaTitle || decision.slug} (${decision.slug})`
-                : decision.kind === 'log'
-                  ? `chore(factory-log): ${branch.replace(/^factory-log\//, '')} automation log`
-                  : `chore(factory): invalid factory branch ${branch}`;
+                : decision.kind === 'pivot'
+                  ? `feat(pivot): ${asText(meetingMeta?.pivot_summary, decision.slug || branch)}`
+                  : decision.kind === 'log'
+                    ? `chore(factory-log): ${branch.replace(/^factory-log\//, '')} automation log`
+                    : `chore(factory): invalid factory branch ${branch}`;
 
             const lines = [];
             if (decision.kind === 'tool' && toolMeta) {
@@ -332,6 +362,23 @@ jobs:
               }
             }
 
+            if (meetingMeta) {
+              lines.push('');
+              lines.push('### Daily Boardroom Meeting');
+              lines.push(`- **Date:** \`${asText(meetingMeta.date)}\` | **Days Remaining:** \`${meetingMeta.days_remaining ?? '—'}\` | **Decision:** \`${asText(meetingMeta.decision)}\``);
+              lines.push(`- **Active Strategy:** ${asText(meetingMeta.active_strategy)}`);
+              if (meetingMeta.pivot_summary) {
+                lines.push(`- **Pivot Summary:** ${asText(meetingMeta.pivot_summary)}`);
+              }
+              if (isPlainObject(meetingMeta.perspectives)) {
+                for (const [role, p] of Object.entries(meetingMeta.perspectives)) {
+                  if (isPlainObject(p)) {
+                    lines.push(`- **${role.toUpperCase()} (${asText(p.verdict)}):** ${asText(p.critique)} -> _${asText(p.action)}_`);
+                  }
+                }
+              }
+            }
+
             const prBody = lines.join('\n');
 
             const { data: openPrs } = await github.rest.pulls.list({
@@ -381,12 +428,19 @@ jobs:
               }
             }
 
+            const labelsToAdd = [];
             if (decision.label && !currentLabels.includes(decision.label)) {
+              labelsToAdd.push(decision.label);
+            }
+            if (decision.kind === 'pivot' && !currentLabels.includes('pivot')) {
+              labelsToAdd.push('pivot');
+            }
+            if (labelsToAdd.length > 0) {
               await github.rest.issues.addLabels({
                 owner,
                 repo,
                 issue_number: pr.number,
-                labels: [decision.label],
+                labels: labelsToAdd,
               });
             }
 

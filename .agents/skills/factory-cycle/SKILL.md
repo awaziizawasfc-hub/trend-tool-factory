@@ -84,6 +84,35 @@ Inspect `.tmp/metrics-brief.json` (`status`, `categoryPerformance`, `topTools`, 
 
 ---
 
+## Step 2.6: Daily Pre-Work Company Boardroom Meeting & Pivot Gate
+
+**Before doing any trend selection or coding**, hold a candid, non-sycophantic 5-perspective company boardroom meeting reviewing:
+- `.tmp/metrics-brief.json` (real `/api/stats` views, engaged users, CTA clicks, `pro_requests`)
+- Recent meeting minutes in `data/meetings/*.json` (up to the last 7 runs)
+- Existing tools in `data/tools/*.json`
+- Days remaining until the **30-day revenue survival deadline (`2027-01-19`)**
+
+Challenge the project ruthlessly from all 5 independent perspectives:
+1. **CEO / Revenue**: Are we actually moving toward verifiable revenue before `2027-01-19`, or just producing busywork?
+2. **Growth / Distribution**: How will real buyers discover this without relying on luck? Which tools have real HN/Reddit/SEO pull?
+3. **Product / UX**: Are our tools repeat-use, defensible workflows or disposable one-off demos?
+4. **Monetization / Sales**: Who has budget, and what exact paid upgrade (`Pro $9/mo`, `Team/API $29/mo`, sponsor, or paid vertical SaaS/CLI) would they pay for right now?
+5. **Skeptic / Devil's Advocate**: Why might this entire project fail and deserve to be scrapped or pivoted today?
+
+Record today's minutes in `data/meetings/${TODAY}.json` matching `MeetingMinutesSchema` (`date`, `days_remaining`, `metrics_snapshot`, `perspectives: { ceo, growth, product, monetization, skeptic }`, `decision: "continue" | "refine" | "pivot"`, `active_strategy`, `today_action: "build-tool" | "pivot-site" | "skip"`, optional `pivot_summary`, `created_at`).
+
+### Decision Branch (Full Strategic Pivot Authority)
+- **`continue` or `refine`**: Carry `active_strategy` into Steps 3–7, and commit `data/meetings/${TODAY}.json` alongside the tool on `factory/${TODAY}-<slug>` (or alongside the log on `factory-log/${TODAY}` if skipping/rejecting).
+- **`pivot`** (when the current strategy cannot realistically produce revenue before `2027-01-19` — e.g., prolonged near-zero traffic/engagement/Pro intent, wrong audience, or a far stronger monetizable vertical emerges):
+  1. Create branch `factory-pivot/${TODAY}-<pivot-slug>`.
+  2. Write `data/meetings/${TODAY}.json` with `"decision": "pivot"`, `"today_action": "pivot-site"`, and a concrete `"pivot_summary"`.
+  3. Execute the pivot directly across allowed paths (`src/**`, `data/**`, `public/**` **except** `public/_headers`, `AGENTS.md`, `.agents/skills/**`) — you are explicitly authorized to reposition the homepage, re-theme messaging, retire/rewrite weak offerings, upgrade monetization flows, narrow to a single high-WTP vertical, or update `AGENTS.md` / `SKILL.md` for future runs.
+  4. **Never touch** `package.json`, `package-lock.json`, `.github/**`, `public/_headers`, `scripts/ci-validate.mjs`, `src/lib/ci-guardrails.ts`, `.agents/environment.json`, `astro.config.mjs`, `tsconfig.json`, or `vitest.config.ts`.
+  5. Run `npm test`, `npm run typecheck`, `npm run build`, `npx tsx scripts/verify-tool.mjs <slug> --out .tmp/verify.json`, and `npx tsx scripts/ci-validate.mjs --branch "factory-pivot/${TODAY}-<pivot-slug>" --files "$CHANGED_FILES" --quality-report .tmp/verify.json`. Fix until green, clean `.tmp/`, commit, and `git push origin "factory-pivot/${TODAY}-<pivot-slug>"`.
+  6. Stop here for the day.
+
+---
+
 ## Step 3: Collect & Deduplicate Trend Candidates
 
 Run the free trend collector script:
@@ -206,6 +235,8 @@ npx tsx scripts/ci-validate.mjs \
 
 Confirm `ci-validate.mjs` exits `0` with `"ok": true`, `"hardGatesPassed": true`, `"errors": []`, and `"violations": []`.
 
+*(Remember: on `factory/${TODAY}-<slug>`, include `data/meetings/${TODAY}.json` in your commit alongside `src/tools/<slug>/**` and `data/tools/<slug>.json` so the daily boardroom minutes are published to `/boardroom/`.)*
+
 ---
 
 ## Step 7: Commit Allowed Files & Push
@@ -214,7 +245,7 @@ Confirm `ci-validate.mjs` exits `0` with `"ok": true`, `"hardGatesPassed": true`
 2. Double-check `git status` shows ONLY `src/tools/<slug>/**`, `data/tools/<slug>.json`, and optional `public/previews/<slug>/**`.
 3. Stage, commit, and push:
    ```bash
-   git add "src/tools/${slug}" "data/tools/${slug}.json"
+   git add "src/tools/${slug}" "data/tools/${slug}.json" "data/meetings/${TODAY}.json"
    # If preview screenshots were intentionally generated:
    # git add "public/previews/${slug}"
    git commit -m "feat(tool): add ${slug}"

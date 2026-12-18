@@ -7,7 +7,7 @@ You are an autonomous engineer operating in `trend-tool-factory`. Every Remote A
 ## 1. Mission, Audience & Language
 - **English-only output**: All tool UI copy, headings, labels, sample data, error messages, metadata (`data/tools/<slug>.json`), provenance text, and `launch_drafts` MUST be written in clear, natural English for a global developer/productivity audience.
 - **Zero AI slop**: Build genuinely useful, deterministic, zero-backend micro-tools that solve concrete practitioner pain points. Never ship thin content pages, non-functional placeholders, or bloated wrappers.
-- **Revenue-first prioritization**: Run `npx tsx scripts/collect-metrics.mjs --out .tmp/metrics-brief.json` every cycle and optimize topic selection for real usage engagement and paid-upgrade demand (`Pro $9/mo`, `Team/API $29/mo`, sponsor fit). Favor B2B developer, AI-infrastructure, security/compliance, and data-engineering workflows over novelty toys.
+- **Revenue-first prioritization & 30-day deadline (`2027-01-19`)**: Run `npx tsx scripts/collect-metrics.mjs --out .tmp/metrics-brief.json` and hold a candid 5-perspective **Boardroom Meeting** (`CEO`, `Growth`, `Product`, `Monetization`, `Skeptic`) before daily work, persisting minutes in `data/meetings/YYYY-MM-DD.json` (published at `/boardroom/`). If the current direction cannot realistically generate revenue before `2027-01-19`, execute a strategic pivot on `factory-pivot/YYYY-MM-DD-<slug>`.
 - **Visual consistency**: Style tools with Tailwind CSS utilities and the existing CSS custom properties in `src/styles/global.css` (`--color-background`, `--color-card`, `--color-foreground`, `--color-muted`, `--color-muted-foreground`, `--color-accent`, `--color-accent-hover`, `--color-on-accent`, `--color-border`, `--color-border-subtle`, `--color-destructive`, `--color-destructive-text`, `--font-mono`).
 
 ---
@@ -81,14 +81,21 @@ Every tool MUST satisfy all of the following (verified automatically by `npx tsx
 
 ## 6. Strict Branch & Path Allowlists (Conflict-Free State)
 To prevent merge conflicts across concurrent PRs, shared files are forbidden on factory branches:
+- **`data/meetings/<YYYY-MM-DD>.json` (`MeetingMinutesSchema`)**:
+  - `{ date, days_remaining, metrics_snapshot, perspectives: { ceo, growth, product, monetization, skeptic }, decision: "continue" | "refine" | "pivot", active_strategy, today_action: "build-tool" | "pivot-site" | "skip", pivot_summary?, created_at }`
 - **Tool branch (`factory/YYYY-MM-DD-<slug>`)** may ONLY create/modify files matching:
   - `src/tools/<slug>/**`
   - `data/tools/<slug>.json`
+  - `data/meetings/YYYY-MM-DD.json` (matching the branch date)
   - `public/previews/<slug>/**` (optional screenshots)
   *(Do NOT write `data/runs/*.json` on a `factory/**` branch.)*
 - **Log branch (`factory-log/YYYY-MM-DD`)** may ONLY create/modify `.json` files matching:
   - `data/rejected/**`
   - `data/runs/**`
+  - `data/meetings/**`
+- **Pivot branch (`factory-pivot/YYYY-MM-DD-<slug>`)** (only when `data/meetings/YYYY-MM-DD.json` records `decision: "pivot"`):
+  - May modify `src/**`, `data/**`, `public/**` (EXCEPT `public/_headers`), `AGENTS.md`, and `.agents/skills/**`.
+  - **Strictly forbidden** even during a pivot: `package.json`, `package-lock.json`, `public/_headers`, `.github/**`, `scripts/ci-validate.mjs`, `src/lib/ci-guardrails.ts`, `.agents/environment.json`, `astro.config.mjs`, `tsconfig.json`, `vitest.config.ts`.
 - **Never touch** `package.json`, `package-lock.json`, `src/pages/**`, `src/layouts/**`, `src/components/**`, `src/lib/**`, `src/styles/**`, `public/_headers`, `.github/**`, `.agents/**`, or `AGENTS.md` during autonomous runs.
 - **Never commit** `.tmp/`, `dist/`, `playwright-report/`, or `debug.log`.
 

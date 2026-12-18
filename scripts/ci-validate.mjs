@@ -6,8 +6,13 @@ import {
   scanToolSourceSecurity,
   validateChangedPaths,
 } from '../src/lib/ci-guardrails';
-import { loadAllTools, loadRejectedTopics } from '../src/lib/catalog';
-import { RejectedTopicSchema, RunLogSchema, ToolMetaSchema } from '../src/lib/schemas';
+import { loadAllMeetings, loadAllTools, loadRejectedTopics } from '../src/lib/catalog';
+import {
+  MeetingMinutesSchema,
+  RejectedTopicSchema,
+  RunLogSchema,
+  ToolMetaSchema,
+} from '../src/lib/schemas';
 
 const BINARY_EXTENSIONS = new Set([
   '.png',
@@ -232,7 +237,65 @@ async function validateToolBranch({
     errors.push(`Security scan found ${scanResult.violations.length} violation(s) in src/tools/${slug}`);
   }
 
+  for (const relPath of normalizedChanged) {
+    if (relPath.startsWith('data/meetings/')) {
+      try {
+        await readAndValidateJson(path.resolve(cwd, relPath), MeetingMinutesSchema, relPath);
+      } catch (err) {
+        errors.push(err instanceof Error ? err.message : String(err));
+      }
+    }
+  }
+
   return ideationScore;
+}
+
+async function validatePivotBranch({ cwd, normalizedChanged, errors, violations }) {
+  let hasPivotMeeting = false;
+  const toolFilesToScan = [];
+
+  for (const relPath of normalizedChanged) {
+    const absPath = path.resolve(cwd, relPath);
+    try {
+      if (relPath.startsWith('data/meetings/') && relPath.endsWith('.json')) {
+        const meeting = await readAndValidateJson(absPath, MeetingMinutesSchema, relPath);
+        if (meeting.decision === 'pivot') {
+          hasPivotMeeting = true;
+        }
+      } else if (relPath.startsWith('data/tools/') && relPath.endsWith('.json')) {
+        await readAndValidateJson(absPath, ToolMetaSchema, relPath);
+      } else if (relPath.startsWith('data/rejected/') && relPath.endsWith('.json')) {
+        await readAndValidateJson(absPath, RejectedTopicSchema, relPath);
+      } else if (relPath.startsWith('data/runs/') && relPath.endsWith('.json')) {
+        await readAndValidateJson(absPath, RunLogSchema, relPath);
+      } else if (
+        relPath.startsWith('src/tools/') &&
+        !BINARY_EXTENSIONS.has(path.extname(relPath).toLowerCase()) &&
+        existsSync(absPath)
+      ) {
+        toolFilesToScan.push({
+          path: relPath,
+          content: await readFile(absPath, 'utf8'),
+        });
+      }
+    } catch (err) {
+      errors.push(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  if (!hasPivotMeeting) {
+    errors.push(
+      'Pivot branch must include a valid data/meetings/YYYY-MM-DD.json record with decision="pivot"',
+    );
+  }
+
+  if (toolFilesToScan.length > 0) {
+    const scanResult = scanToolSourceSecurity(toolFilesToScan);
+    if (!scanResult.ok) {
+      violations.push(...scanResult.violations);
+      errors.push(`Security scan found ${scanResult.violations.length} violation(s) in pivot tool changes`);
+    }
+  }
 }
 
 async function validateLogBranch({ cwd, normalizedChanged, errors }) {
@@ -253,6 +316,8 @@ async function validateLogBranch({ cwd, normalizedChanged, errors }) {
         await readAndValidateJson(absPath, RejectedTopicSchema, relPath);
       } else if (relPath.startsWith('data/runs/')) {
         await readAndValidateJson(absPath, RunLogSchema, relPath);
+      } else if (relPath.startsWith('data/meetings/')) {
+        await readAndValidateJson(absPath, MeetingMinutesSchema, relPath);
       }
     } catch (err) {
       errors.push(err instanceof Error ? err.message : String(err));
@@ -340,6 +405,14 @@ async function main() {
     errors.push(err instanceof Error ? err.message : String(err));
   }
 
+  if (pathResult.ok) {
+    try {
+      await loadAllMeetings(path.resolve(cwd, 'data/meetings'));
+    } catch (err) {
+      errors.push(err instanceof Error ? err.message : String(err));
+    }
+  }
+
   const normalizedChanged = changedFiles.map((filePath) => filePath.replace(/\\/g, '/'));
   let ideationScore;
 
@@ -354,6 +427,8 @@ async function main() {
       errors,
       violations,
     });
+  } else if (pathResult.ok && pathResult.kind === 'pivot') {
+    await validatePivotBranch({ cwd, normalizedChanged, errors, violations });
   } else if (pathResult.ok && pathResult.kind === 'log') {
     await validateLogBranch({ cwd, normalizedChanged, errors });
   }

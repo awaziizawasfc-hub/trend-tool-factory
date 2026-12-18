@@ -3,8 +3,10 @@ import path from 'node:path';
 import type { z } from 'zod';
 import { SITE_CONFIG } from '../config/site';
 import {
+  MeetingMinutesSchema,
   RejectedTopicSchema,
   ToolMetaSchema,
+  type MeetingMinutes,
   type RejectedTopic,
   type ToolMeta,
 } from './schemas';
@@ -99,6 +101,22 @@ export async function loadRejectedTopics(
     (topic) => topic.id,
     'id',
     (topic) => topic.rejected_at,
+  );
+}
+
+/**
+ * Loads and validates all daily boardroom meeting JSON files, returning them newest-first.
+ * Returns `[]` if `meetingsDir` does not exist; throws on schema failure or duplicate date.
+ */
+export async function loadAllMeetings(
+  meetingsDir = path.resolve(process.cwd(), 'data/meetings'),
+): Promise<MeetingMinutes[]> {
+  return loadJsonCollection(
+    meetingsDir,
+    MeetingMinutesSchema,
+    (meeting) => meeting.date,
+    'date',
+    (meeting) => meeting.created_at,
   );
 }
 
