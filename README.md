@@ -16,8 +16,9 @@ Zero-backend browser calculators, capacity planners, and cost auditors built for
 
 | Tool | Companion Guide | What It Solves |
 | --- | --- | --- |
-| [Local LLM VRAM & KV Cache Lab](https://trend-tool-factory.pages.dev/tools/llm-vram-context-lab/) | [GQA, Hybrid SWA, MLA & MoE Guide](https://trend-tool-factory.pages.dev/guides/llm-vram-context-lab/) | Exact GGUF & Transformer memory planner modeling GQA, Hybrid SWA, DeepSeek MLA, MoE active params, Q8_0/Q4_0 KV cache scaling (4K–256K), partial `-ngl` layer offload, and pasted HuggingFace `config.json` files. |
+| [vLLM Serve Config Auditor & Concurrency Planner](https://trend-tool-factory.pages.dev/tools/vllm-config-auditor/) | [Fixing `max_model_len` & Preemption](https://trend-tool-factory.pages.dev/guides/vllm-config-auditor/) | Offline `vllm serve` flag parser and PagedAttention KV pool auditor that catches binary GiB OOM errors, TP/KV head mismatches, and `max_num_seqs` preemption storms with fixed CLI, Compose, and K8s outputs. |
 | [GPU Cloud vs. Local Hardware ROI Calculator](https://trend-tool-factory.pages.dev/tools/gpu-cloud-vs-local-roi/) | [36-Month Break-Even Math](https://trend-tool-factory.pages.dev/guides/gpu-cloud-vs-local-roi/) | Deterministic 1–36 month TCO & break-even planner comparing buying local GPUs (load/idle watts, electricity, resale), renting cloud GPUs (+ persistent storage), and calling token APIs, with Markdown/JSON decision briefs. |
+| [Local LLM VRAM & KV Cache Lab](https://trend-tool-factory.pages.dev/tools/llm-vram-context-lab/) | [GQA, Hybrid SWA, MLA & MoE Guide](https://trend-tool-factory.pages.dev/guides/llm-vram-context-lab/) | Exact GGUF & Transformer memory planner modeling GQA, Hybrid SWA, DeepSeek MLA, MoE active params, Q8_0/Q4_0 KV cache scaling (4K–256K), partial `-ngl` layer offload, and pasted HuggingFace `config.json` files. |
 
 ---
 
