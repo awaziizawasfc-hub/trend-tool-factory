@@ -1,0 +1,18 @@
+{
+  "slug": "vllm-config-auditor",
+  "title": "Fixing vLLM `max_model_len` KV Cache Errors and `max_num_seqs` Preemption Storms",
+  "description": "How to size PagedAttention KV blocks, tensor parallelism, FP8 KV cache, and safe concurrency limits before running `vllm serve` in production.",
+  "tool_slug": "vllm-config-auditor",
+  "keywords": [
+    "vllm",
+    "max-model-len",
+    "max-num-seqs",
+    "kv-cache",
+    "tensor-parallel-size",
+    "gpu-memory-utilization",
+    "paged-attention"
+  ],
+  "published_at": "2026-12-19T06:10:00Z",
+  "reading_minutes": 4,
+  "body_markdown": "Deploying an open-weight model with `vllm serve` often fails on the very first boot with:\n\n```text\nValueError: The model's max seq len (131072) is larger than the maximum number of tokens that can be stored in KV cache (...)\n```\n\nEven when the container *does* start, leaving high default values for `--max-num-seqs` (256 or 1024) causes **KV cache oversubscription**, triggering request preemption and repeated prefill latency spikes as soon as concurrent long-context or agentic prompts hit the cluster.\n\n## 1. Use Binary GiB — Not Marketing GB\n\nA \"48 GB\" RTX A6000 reports ~47.5 GiB usable in PyTorch (`nvidia-smi` uses binary `1024`-based units). At `--gpu-memory-utilization 0.90`, vLLM allocates only:\n\n```text\nusable_vram = 47.5 GiB × 0.90 = 42.75 GiB\nkv_pool = usable_vram - model_weights - cuda_graphs - nccl_buffers - prefill_activations\n```\n\nFor a 14B model in BF16 (~28.1 GiB weights), subtracting ~2.4 GiB for CUDA graphs and prefill activations leaves roughly **12.2 GiB** for PagedAttention KV blocks — enough for ~65K tokens at 192 KiB/token, **not** the full 131K native window.\n\n## 2. Check Tensor Parallelism Divisibility & KV Replication\n\nBefore scaling `--tensor-parallel-size` (`TP`), verify two constraints:\n\n- **`num_attention_heads % TP == 0`** — otherwise vLLM exits immediately on startup.\n- **`TP > num_key_value_heads`** — Grouped-Query Attention (GQA) models with 8 KV heads (like Llama 3.1/3.3 or Qwen 2.5) **replicate KV heads** when `TP=16`, burning VRAM with zero KV scaling benefit. Prefer `PP=2` or smaller `TP` when scaling past `num_key_value_heads`.\n\n## 3. Three Levers Before Buying Bigger GPUs\n\n1. **Enable `--kv-cache-dtype fp8`** on Ada/Hopper/Blackwell (SM 8.9+): halves KV bytes per token and roughly doubles concurrency and max safe context.\n2. **Enable `--enable-prefix-caching`** for RAG, coding agents, and shared system prompts: repeated prompt prefixes share existing KV blocks instead of multiplying memory per request.\n3. **Right-size `--max-num-seqs`**: match `max_num_seqs` to `floor(kv_token_capacity / avg_unique_tokens_per_request)` so bursts queue cleanly rather than thrashing active sequences.\n\n## 4. Audit Your Command Offline\n\nPaste any `vllm serve`, `docker run`, or Compose flags into the **[vLLM Serve Config Auditor & Concurrency Planner](/tools/vllm-config-auditor/)** to inspect the per-GPU GiB budget, catch TP mismatches and preemption risks, and copy hardened CLI, `docker-compose.yml`, or Kubernetes manifests.\n\nPair it with **[Local LLM VRAM & KV Cache Lab](/tools/llm-vram-context-lab/)** for single-user GGUF/llama.cpp offload math and **[GPU Cloud vs. Local Hardware ROI](/tools/gpu-cloud-vs-local-roi/)** for 36-month hardware payback modeling."
+}
