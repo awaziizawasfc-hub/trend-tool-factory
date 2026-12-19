@@ -1,0 +1,39 @@
+{
+  "slug": "vllm-config-auditor",
+  "title": "vLLM Serve Config Auditor & Concurrency Planner",
+  "summary": "Offline vllm serve flag parser and PagedAttention KV pool auditor that catches OOM, TP mismatches, and max_num_seqs preemption traps with fixed CLI/YAML.",
+  "category": "devtools",
+  "keywords": [
+    "vllm",
+    "vllm-serve",
+    "kv-cache",
+    "paged-attention",
+    "max-model-len",
+    "max-num-seqs",
+    "tensor-parallel",
+    "llm-ops"
+  ],
+  "created_at": "2026-12-19T06:10:00Z",
+  "source_url": "https://github.com/vllm-project/vllm/issues/72161",
+  "source_platform": "github",
+  "problem_summary": "Engineers deploying open-weight LLMs with vllm serve repeatedly hit startup ValueError crashes when max_model_len exceeds the PagedAttention KV cache pool, mis-set tensor parallelism relative to query/KV heads, or leave default max_num_seqs (256/1024) values that trigger preemption storms under long context and agent loops.",
+  "why_selected": "While .tmp/metrics-brief.json reports cold-start (0 totalViews, 0 pro_requests), the LLM Ops Lab pivot mandate prioritizes high-WTP production AI-infra workflows; vLLM serving config auditing targets teams with immediate deployment pain, diversifies the catalog into devtools alongside our two calculators, and pairs cleanly with the $19 Pro CLI Pack and $29/mo Team CI PR-gate offer.",
+  "ideation_score": 93,
+  "rubric_breakdown": {
+    "real_pain": 23,
+    "client_fit": 20,
+    "uniqueness": 18,
+    "shareability_seo": 18,
+    "monetization": 14
+  },
+  "build_notes": [
+    "Built pure client-side vllm serve CLI parser handling multiline bash continuations, env prefixes (HF_HUB_OFFLINE=1), --flag=value syntax, and auto-matching model architecture dimensions.",
+    "Implemented consistent binary GiB/MiB/KiB PagedAttention block-pool math including TP/PP sharding, KV head replication warnings when TP > kv_heads, CUDA graph + prefill activation reserves, and FP8 KV cache capacity doubling.",
+    "Added one-click auto-fix diffs exporting hardened vllm serve CLI, docker-compose.yml, Kubernetes args/resources, Markdown audit briefs, JSON reports, and lz-string shareable URL hashes with zero heavy chart or YAML libraries."
+  ],
+  "launch_drafts": {
+    "x": "Built an offline vLLM Serve Config Auditor: paste any `vllm serve` command to catch startup `max_model_len` ValueErrors, TP head mismatches, and `max_num_seqs` preemption storms — outputs fixed CLI, docker-compose.yml, and K8s args. 100% client-side, zero login.",
+    "hn": "Show HN: Offline vLLM Serve Config Auditor & PagedAttention Concurrency Planner",
+    "reddit": "I built a 100% client-side vLLM Serve Config Auditor that parses pasted `vllm serve` flags, reproduces `max_model_len > KV cache` boot errors and `max_num_seqs` oversubscription, checks TP/KV head divisibility, and generates hardened CLI / docker-compose / K8s configs. Let me know which vLLM v1 flags or models I should add next."
+  }
+}
